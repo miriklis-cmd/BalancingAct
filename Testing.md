@@ -32,14 +32,20 @@ All confirmed by Jack on both apps, 2026-11-20 / 2026-11-23.
 
 ## 0.25.0 checks (B3 filter boxes, B4 start-up setting)
 
-- [ ] U: Add entries for 2 suppliers. On Total Overview type part of one supplier name in Filter: the list and the GRAND TOTAL (filtered) narrow; the Books table and the header cards do NOT change. Click Breakdown and By Species: the same text is already in their Filter boxes and they are narrowed too. Clear it: everything returns.
-- [ ] U: With a filter on, double-click a Breakdown row: the drill-down lists exactly that row's entries. Print Preview / Email All Suppliers still include everyone.
-- [ ] W: Same double-click test with a filter on in the Win32 app (this was the bug that is fixed).
-- [ ] U: File > New clears the filter boxes.
-- [ ] U: Settings > Data and about > "When the app starts" shows 3 choices, middle one selected on a fresh install.
-- [ ] U: "Ask if earlier day": the sheet has entries dated yesterday (or change the PC date), close and reopen: a Yes/No question appears. Yes = sheet back. No = blank sheet, and File > Restore from Backup lists a `previous-sheet` file that opens the old sheet.
-- [ ] U: "Always carry on": same close and reopen, no question, sheet back. "Always start blank": blank sheet every time, old sheet in Restore from Backup.
-- [ ] U: Entries dated today: "Ask" does not ask.
+Jack, 2026-11-29: v0.25.1 built and tested, "working" (typing in the Filter boxes no longer jumps the caret). Also OK on WinUI: filter + Breakdown double-click, Print Preview unfiltered, File > New clears filters, start-up setting. Win32 double-click with a filter FAILED on 0.25.1 (wrong entries); fixed in 0.25.2 and confirmed working by Jack 2026-11-29. All 0.25.x checks below ticked (Jack, 2026-11-29; the Win32 start-up setting does not exist, WinUI only).
+
+- [x] U: Add entries for 2 suppliers. On Total Overview type part of one supplier name in Filter: the list and the GRAND TOTAL (filtered) narrow; the Books table and the header cards do NOT change. Click Breakdown and By Species: the same text is already in their Filter boxes and they are narrowed too. Clear it: everything returns.
+- [x] U: With a filter on, double-click a Breakdown row: the drill-down lists exactly that row's entries. Print Preview / Email All Suppliers still include everyone.
+- [x] W: Same double-click test with a filter on in the Win32 app (this was the bug that is fixed).
+- [x] U: File > New clears the filter boxes.
+- [x] U: Settings > Data and about > "When the app starts" shows 3 choices, middle one selected on a fresh install.
+- [x] U: "Ask if earlier day": the sheet has entries dated yesterday (or change the PC date), close and reopen: a Yes/No question appears. Yes = sheet back. No = blank sheet, and File > Restore from Backup lists a `previous-sheet` file that opens the old sheet.
+- [x] U: "Always carry on": same close and reopen, no question, sheet back. "Always start blank": blank sheet every time, old sheet in Restore from Backup.
+- [x] U: Entries dated today: "Ask" does not ask.
+
+## UI automation tests (new 0.25.3, first run is Jack's)
+
+- [x] U: start the WinUI app, then in `tests\ui_automation` run `dotnet test`. 4 tests pass (3 typing tests, 1 clearing test). **Jack, 2026-11-29: 4/4 pass on v0.25.6** (first working run; the app is brought to the front by the tests themselves). See `tests\ui_automation\README.md`.
 
 ## Still to check (only Jack can do these)
 

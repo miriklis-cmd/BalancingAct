@@ -21,6 +21,54 @@ for prime time (released).
 - WinUI prototype (not part of the Win32 build): step 5c compacts the Data Entry grid; field labels became placeholders + tooltips; opening a file no longer reports "unsaved changes" (Debtor/Cash TextChanged arrives after the loading guard is cleared; now compared against the loaded/saved text); step 6a adds the Breakdown tab with a drill-down dialog; step 6b adds the By Species tab.
 - (nothing queued yet — see ROADMAP.md for what's planned next)
 
+## [0.25.6] - 2026-11-29
+- UI tests: the third run could not find even the box it was typing in, which points at the terminal window covering the app (clicks go to whatever is on top). The tests now bring the app to the front before every click and before typing. No app change.
+
+## [0.25.5] - 2026-11-29
+- UI tests: the second run showed typing works (the typed box kept every character) and the failure was in the test itself: a tab that is not showing has its controls removed from the UI Automation tree, so the other two filter boxes could not be read. The tests now visit each tab to read its box. No app change.
+
+## [0.25.4] - 2026-11-29
+- UI tests: first run (Jack) built and attached to the app but could not find the filter boxes after clicking a tab. Tests now retry for 3 s, write `ui_dump.txt` (every element with an id or name, and whether it is off-screen) when a lookup fails, and no longer hide the real failure behind the clean-up step. No app change.
+
+## [0.25.3] - 2026-11-29
+- **UI test scaffold (WinUI):** `AutomationProperties.AutomationId` (same as the `x:Name`) added to the main controls in `MainWindow.xaml` (tabs, filter boxes, entry fields, buttons, lists, Debtor/Cash, Finalize, status texts). No behaviour change.
+- New `tests/ui_automation/` (.NET 8, MSTest + FlaUI): attaches to the running WinUI app and types into the three summary Filter boxes one key at a time (the check that would have caught the 0.25.0 caret bug). Changes no data. Not part of `run_tests.bat`. Written without a .NET SDK: not yet compiled.
+
+## [0.25.2] - 2026-11-29
+- **Fix (Win32):** with a Filter on, the Breakdown double-click window still showed the wrong entries (0.25.0 filtered the list for the row lookup but then read the entries from the unfiltered list). It now reads from the same filtered list. Found by Jack's test.
+
+## [0.25.1] - 2026-11-28
+- **Fix (WinUI):** typing in the new summary Filter boxes made the caret jump to the start of the box. WinUI raises TextChanged late, so the boxes we copied the text into echoed an older value back into the box being typed in. A box whose text already equals the shared filter is now ignored.
+
+## [0.25.0] - 2026-11-28
+- **B3 (WinUI):** a Filter box on Total Overview, Breakdown and By Species. One shared filter (typing in one copies to the other two, same as Win32 since 0.19.0); matches supplier or species, case-insensitive. Totals say "GRAND TOTAL (filtered)" while it is on. Books table, print, email and CSV stay unfiltered. The entries tab keeps its own filter. New sheet / File > New clears it.
+- **Fix (both apps):** with a filter on, double-clicking a Breakdown row could list the wrong row's entries (the row map and the drill-down used the unfiltered entries). Both now use the filtered entries (`main.cpp`, `DrillDownWindow.cpp`, WinUI `ShowDrillDown`).
+- **B4 (WinUI):** new setting `STARTUPMODE` (Settings > Data and about > "When the app starts"): 0 carry on with the last sheet, 1 (default) carry on but ask first if the newest entry date is before today, 2 always start blank. Blank copies the old sheet to `backups\backup_..._previous-sheet.fbd` first (File > Restore from Backup); if that copy fails the sheet is resumed instead. A sheet with nothing in it just resumes. Win32 does not use the setting yet.
+- Core: `ClampStartupMode`, `NewestEntryDate`, `SheetIsFromEarlierDay`, `DecideStartupAction` (3 unit tests; 356 pass).
+- Docs: ROADMAP "Where we are" brought up to date, A8 marked done; NETWORK_ARCHITECTURE and Bucket C item 6 now follow the PostgreSQL decision (2026-11-04); history clean-up recorded as done 2026-11-27.
+
+## [0.24.16] - 2026-11-28
+
+- Docs only. Testing.md: Finalize with a read-only open file confirmed in BOTH apps (my 0.24.15 note that WinUI had no such warning was wrong: WinUI uses the same core finalize logic), backup-snapshot warning and the portable copy confirmed; 9 checks remain.
+
+## [0.24.15] - 2026-11-28
+
+- Win32 Settings > Backups and flags: the label "minutes (only if something changed)" was cut off at Jack's display scaling; it now reads "minutes (if changed)".
+- Day Finalized warning (open file could not be re-saved): the error text now ends with a full stop before the "Use File > Save" line. `FishBalanceCore.h`.
+- Testing.md: Finalize with a read-only open file (Win32), Clear flag (both apps) ticked; the backup-snapshot warning check stays open with a new way to test it. 11 checks remain.
+
+## [0.24.14] - 2026-11-27
+
+- Docs only. Testing.md: half-typed row after a hard kill confirmed working in both apps (WinUI from 0.24.13); 12 checks remain.
+
+## [0.24.13] - 2026-11-27
+
+- **WinUI: recovered Supplier / Species still looked blank (0.24.12 did not fix it).** Jack's screen recording shows the right text appearing the moment he clicks in. Cause: an unfocused editable ComboBox displays its *selected item* (or the placeholder), not its `Text`, so text set from code is invisible until focus. After recovery the app now selects the matching list item (adding the name to the list first if it is new), immediately and again at 0.3 / 1.5 seconds, only while the box is still empty. `MainWindow.xaml.cpp` only. Not built here: Jack to build in Visual Studio.
+
+## [0.24.12] - 2026-11-27
+
+- **WinUI: recovered Supplier and Species were saved correctly but looked blank until clicked.** Jack's test: after restart the boxes were empty, but clicking in them made the right text appear. The text was in the ComboBox's `Text` but not shown by its inner text box yet. After recovery the app now also puts it into the inner text box 0.3 and 1.5 seconds later (only if the box is still empty; a clear or new sheet cancels it). The 0.24.10 / 0.24.11 saving changes were still needed for Kgs / Price / Notes and for saving while the caret is in a box. `MainWindow.xaml.cpp` only. Not built here: Jack to build in Visual Studio.
+
 ## [0.24.11] - 2026-11-27
 
 - **WinUI: the half-typed Supplier and Species were still lost after a kill (0.24.10 saved Kgs, Price and Notes).** An editable ComboBox's own `Text` can be empty while the caret is still in the box, so the autosave read nothing. The autosave now reads the typed text from the box's inner text box (same source the name-completion already uses), and after the drop-down lists are rebuilt on recovery the supplier / species are put back once more. `MainWindow.xaml.cpp` only. Not built here: Jack to build in Visual Studio. Win32 half-typed row confirmed working by Jack (2026-11-27).
