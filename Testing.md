@@ -5,7 +5,7 @@ person on a real machine can confirm and nobody has yet. **Reference checklist**
 targeted change. The older per-version checklists (v0.9 to v0.24.3) were removed on 2026-11-25: every feature in them has
 been through the Regression pass and daily use, or is covered by the automated tests, or was replaced by a later version.
 
-Automated tests: `run_tests.bat` (project root) runs 353 portable test cases (`tests/`, doctest) plus the Windows
+Automated tests: `run_tests.bat` (project root) runs 356 portable test cases (`tests/`, doctest) plus the Windows
 integration suite (`tests/win32_integration/`: real file I/O, injected save failures, headless startup). Run it after any
 change. Neither suite can see what is on screen, so the manual checks below remain.
 
@@ -29,6 +29,17 @@ All confirmed by Jack on both apps, 2026-11-20 / 2026-11-23.
 - [x] W+U: Manage Names: rename a supplier, Undo, then merge two spellings; entries update.
 - [x] W+U: Both apps open at once: the second one says so and does not corrupt the autosave.
 - [x] W: Restore from Backup loads a chosen backup. U: same (v0.23.4, confirmed 2026-11-25).
+
+## 0.25.0 checks (B3 filter boxes, B4 start-up setting)
+
+- [ ] U: Add entries for 2 suppliers. On Total Overview type part of one supplier name in Filter: the list and the GRAND TOTAL (filtered) narrow; the Books table and the header cards do NOT change. Click Breakdown and By Species: the same text is already in their Filter boxes and they are narrowed too. Clear it: everything returns.
+- [ ] U: With a filter on, double-click a Breakdown row: the drill-down lists exactly that row's entries. Print Preview / Email All Suppliers still include everyone.
+- [ ] W: Same double-click test with a filter on in the Win32 app (this was the bug that is fixed).
+- [ ] U: File > New clears the filter boxes.
+- [ ] U: Settings > Data and about > "When the app starts" shows 3 choices, middle one selected on a fresh install.
+- [ ] U: "Ask if earlier day": the sheet has entries dated yesterday (or change the PC date), close and reopen: a Yes/No question appears. Yes = sheet back. No = blank sheet, and File > Restore from Backup lists a `previous-sheet` file that opens the old sheet.
+- [ ] U: "Always carry on": same close and reopen, no question, sheet back. "Always start blank": blank sheet every time, old sheet in Restore from Backup.
+- [ ] U: Entries dated today: "Ask" does not ask.
 
 ## Still to check (only Jack can do these)
 
@@ -85,7 +96,7 @@ Everything in this section passed in the Regression pass and in daily use. Use i
 - Books: Start Book, Book column, move selected rows to a book, per-book check on Total Overview; first entry on a new sheet asks for a book.
 
 ### Editing and filters
-- Double-click edits; flagged rows ask first; Delete confirms; Edit > Undo Delete; column sorting (Date sorts by date); Filter box narrows live. WinUI Overview / Breakdown / By Species filter boxes are on the roadmap (B3).
+- Double-click edits; flagged rows ask first; Delete confirms; Edit > Undo Delete; column sorting (Date sorts by date); Filter box narrows live. WinUI Overview / Breakdown / By Species have a shared Filter box (v0.25.0, see "0.25.0 checks" below).
 
 ### Save / Load / Files
 - New / Open / Save / Save As, title shows file name or "(unsaved)"; Recent Files; window position restored.

@@ -88,7 +88,7 @@ DrillSortKey DrillSortKeyForColumn(int col) {
 
 void FillDrillList() {
     ListView_DeleteAllItems(g_hDrillList);
-    DrillDownResult res = ComputeDrillDown(g_entries, g_drillRef);
+    DrillDownResult res = ComputeDrillDown(FilterEntries(g_entries, g_summaryFilter), g_drillRef); // v0.25.0: the Breakdown row was built from the filtered entries
     SortDrillDownIndices(g_entries, res.indices, DrillSortKeyForColumn(g_drillSortCol), g_drillSortAsc);
     UpdateDrillSortArrow();
 

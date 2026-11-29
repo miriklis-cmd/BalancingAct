@@ -174,6 +174,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="1.4*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Background="{ThemeResource CardBrush}" BorderBrush="{ThemeResource LineBrush}"
                                     BorderThickness="1" CornerRadius="8" Padding="14,8">
@@ -196,6 +197,12 @@
                                     <TextBlock x:Name="OvDiffText" FontSize="18" FontWeight="SemiBold" Text="--" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Grid.Column="3">
+                                <TextBlock Text="Filter" VerticalAlignment="Center" />
+                                <TextBox x:Name="OvFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
+                                         ToolTipService.ToolTip="Narrows this report and the other two reports. The entries list has its own filter."
+                                         TextChanged="SumFilter_TextChanged" />
+                            </StackPanel>
                         </Grid>
                         <Grid Grid.Row="1" ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
@@ -267,13 +274,21 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <!-- Same three buttons as the Win32 Breakdown tab -->
-                        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
+                        <Grid Grid.Row="0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
                             <Button x:Name="BkPreviewButton" Content="Print Preview..." Click="PrintPreview_Click" />
                             <Button x:Name="BkPrintButton" Content="Print / Save as PDF..." Click="Print_Click" />
                             <Button x:Name="BkEmailButton" Content="Email All Suppliers..." Click="EmailAll_Click" />
                             <TextBlock Text="Double-click a row to list the entries behind it." Opacity="0.7" FontSize="12"
                                        VerticalAlignment="Center" Margin="12,0,0,0" />
                         </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <TextBlock Text="Filter" VerticalAlignment="Center" />
+                            <TextBox x:Name="BkFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
+                                     ToolTipService.ToolTip="Narrows this report and the other two reports. The entries list has its own filter."
+                                     TextChanged="SumFilter_TextChanged" />
+                        </StackPanel>
+                        </Grid>
                         <ListView Grid.Row="1" x:Name="BreakdownList" SelectionMode="Single" DoubleTapped="BreakdownList_DoubleTapped"
                                   Background="{ThemeResource CardBrush}" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}"
                                   CornerRadius="8" MinHeight="200">
@@ -303,7 +318,18 @@
                     </Grid>
                     <!-- By Species tab (6b): per-species Kgs / Total / average, highest, lowest price (core ComputeSpeciesStats).
                          Column widths must match kSpWidths[] in MainWindow.xaml.cpp. -->
-                    <ListView x:Name="TabPage3" SelectionMode="None" Visibility="Collapsed"
+                    <Grid x:Name="TabPage3" RowSpacing="6" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Grid.Row="0" HorizontalAlignment="Right">
+                            <TextBlock Text="Filter" VerticalAlignment="Center" />
+                            <TextBox x:Name="SpFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
+                                     ToolTipService.ToolTip="Narrows this report and the other two reports. The entries list has its own filter."
+                                     TextChanged="SumFilter_TextChanged" />
+                        </StackPanel>
+                    <ListView Grid.Row="1" x:Name="SpeciesList" SelectionMode="None"
                               Background="{ThemeResource CardBrush}" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}"
                               CornerRadius="8" MinHeight="200">
                         <ListView.Header>
@@ -334,6 +360,7 @@
                             </Style>
                         </ListView.ItemContainerStyle>
                     </ListView>
+                    </Grid>
 
                     <Grid x:Name="DataEntryPage" RowSpacing="4">
                         <Grid.RowDefinitions>

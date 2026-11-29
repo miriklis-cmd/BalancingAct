@@ -105,7 +105,7 @@ to push):
 ## Git history cleanup (a data file was committed once)
 
 `15-10-26.fbd`, a real saved sheet, was committed in 0.10.16 and deleted in 0.10.17, but it stays in the public history.
-`*.fbd` has been in `.gitignore` since 0.10.17, and since 0.24.6 `push_update.ps1` also stops if any `.fbd`, data or secret file is tracked or staged. To remove it from history, run `purge_fbd_history.ps1` (kept outside
+`*.fbd` has been in `.gitignore` since 0.10.17, and since 0.24.6 `push_update.ps1` also stops if any `.fbd`, data or secret file is tracked or staged. **Done 2026-11-27.** To remove such a file from history, run `purge_fbd_history.ps1` (kept outside
 the repo, supplied with the 0.24.5 zip) from a fresh clone, then force-push. Everyone with a clone must re-clone afterwards.
 Old commit links on github.com may keep working for a while; GitHub Support can be asked to clear cached views. Treat
 the data as already seen by others.

@@ -2440,7 +2440,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             // (RefreshBreakdownList runs after every data change), so item index == ref index.
             LPNMITEMACTIVATE nia = (LPNMITEMACTIVATE)lParam;
             if (nia->iItem >= 0) {
-                std::vector<BreakdownRowRef> refs = BuildBreakdownRowRefs(BuildBreakdownData(g_entries));
+                std::vector<BreakdownRowRef> refs = BuildBreakdownRowRefs(BuildBreakdownData(FilterEntries(g_entries, g_summaryFilter))); // v0.25.0: same entries the list was built from (the shared Filter)
                 if (nia->iItem < (int)refs.size()) {
                     OpenDrillDownWindow(refs[(size_t)nia->iItem]);
                 } else {

@@ -191,6 +191,7 @@ EMAILMODE=mailto
 - `OUTLIERSENS` - (v0.22.0) price-flag sensitivity: 0 relaxed, 1 normal (default), 2 strict.
 - `DATESTYLE` - (v0.23.0) date format in emails: 0 long "18 November 2026" (default), 1 "18 Nov 2026", 2 "18/11/2026".
 - `TEXTSIZE` - (v0.23.0) list text size in percent: 100 (default), 125, 150. Read at start-up.
+- `STARTUPMODE` - (v0.25.0) what the WinUI app does with the sheet recovered at start-up: 0 carry on, 1 (default) carry on but ask first if the newest entry date is before today, 2 start blank (old sheet copied to `backups\backup_..._previous-sheet.fbd` first). Win32 ignores it.
 - `PRINTER` - (v0.23.0) printer name the Print dialog/preview start from; absent = the Windows default printer.
 - `PRINTORIENT` (0 printer default, 1 portrait, 2 landscape), `PRINTPAPER` (0 printer default, 1 A4, 2 A3) - (v0.23.0).
 - `WUIX`, `WUIY`, `WUIW`, `WUIH` (the WinUI window's normal, un-maximised rectangle in screen pixels) and `WUIMAX` (1 if it was maximised) - written by the WinUI edition on close (v0.23.2). The Win32 app has its own position keys and ignores these. Missing, or a position no longer on any screen: WinUI starts maximised.

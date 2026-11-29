@@ -501,7 +501,7 @@ namespace winrt::FishBalanceWinUI::implementation
             OvList().FontSize(fs);
             BooksList().FontSize(fs);
             BreakdownList().FontSize(fs);
-            TabPage3().FontSize(fs);
+            SpeciesList().FontSize(fs);
         };
         applyTextSize();
         VersionText().Text(L"Fish Balance Manager (WinUI) v" APP_VERSION);
@@ -697,7 +697,15 @@ namespace winrt::FishBalanceWinUI::implementation
                 ShellExecuteW(nullptr, L"open", autosave_shared::DataDir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             });
             auto dataPage = page();
-            dataPage.Children().Append(label(L"Your data folder (entries, backups, names, settings)", 4));
+            // B4 (v0.25.0): same order as the StartupMode values (0 resume, 1 ask if from an earlier day, 2 blank).
+            auto rbStartup = radios({ L"Always carry on with the last sheet",
+                                      L"Carry on, but ask first if the sheet is from an earlier day",
+                                      L"Always start with a blank sheet" }, ClampStartupMode(before.startupMode));
+            dataPage.Children().Append(label(L"When the app starts", 4));
+            dataPage.Children().Append(rbStartup);
+            dataPage.Children().Append(note(L"Starting blank never loses anything: the last sheet is kept in the backups folder first "
+                                            L"(File > Restore from Backup, \"previous-sheet\"). The Win32 app does not use this setting yet."));
+            dataPage.Children().Append(label(L"Your data folder (entries, backups, names, settings)", 20));
             dataPage.Children().Append(tbPath);
             dataPage.Children().Append(openFolder);
             dataPage.Children().Append(label(L"Fish Balance Manager (WinUI) v" APP_VERSION, 24));
@@ -756,6 +764,7 @@ namespace winrt::FishBalanceWinUI::implementation
             const int ti = rbText.SelectedIndex();
             now.textPercent = ti == 1 ? 125 : (ti == 2 ? 150 : 100);
             now.dateStyle = ClampDateStyle(rbDate.SelectedIndex());
+            now.startupMode = ClampStartupMode(rbStartup.SelectedIndex());
             const int ps = cbPrinter.SelectedIndex();
             now.printer = (ps >= 1 && static_cast<size_t>(ps - 1) < printers.size()) ? printers[static_cast<size_t>(ps) - 1] : std::wstring();
             now.printPaper = ClampPrintPaper(cbPaper.SelectedIndex());
@@ -1192,6 +1201,7 @@ namespace winrt::FishBalanceWinUI::implementation
         if (!f.draftDate.empty())
             SetPickerDate(DateBox(), f.draftDate);
         FilterBox().Text(L"");
+        if (OvFilterBox()) OvFilterBox().Text(L""); // the shared summary filter (B3) is cleared with the sheet; its handler syncs the other two
         m_suppressDirty = false;
 
         m_currentFile = path;
@@ -1293,7 +1303,38 @@ namespace winrt::FishBalanceWinUI::implementation
                 const bool hasContent = !f.entries.empty() || !f.debtor.empty() || !f.cash.empty() ||
                                         !f.draftSupplier.empty() || !f.draftSpecies.empty() ||
                                         !f.draftKgs.empty() || !f.draftPrice.empty();
-                if (hasContent)
+                // B4 (v0.25.0): Settings > Data and about > "When the app starts".
+                StartupAction startupAction = DecideStartupAction(g_user.startupMode, hasContent, SheetIsFromEarlierDay(f.entries, TodayIso()));
+                if (startupAction == StartupAction::Ask)
+                {
+                    const std::wstring newest = NewestEntryDate(f.entries);
+                    const std::wstring question =
+                        L"The sheet from your last session has entries dated " + DisplayDate(newest) + L" (" +
+                        std::to_wstring(f.entries.size()) + (f.entries.size() == 1 ? L" entry" : L" entries") +
+                        L"), which is an earlier day.\n\nYes = carry on with that sheet\nNo = start a new blank sheet (the old one is kept; "
+                        L"File > Restore from Backup brings it back)";
+                    startupAction = MessageBoxW(Hwnd(), question.c_str(), L"Start-up", MB_YESNO | MB_ICONQUESTION) == IDYES
+                                        ? StartupAction::Resume : StartupAction::Blank;
+                }
+                if (hasContent && startupAction == StartupAction::Blank)
+                {
+                    // Keep the old sheet where Restore from Backup finds it before the next autosave overwrites autosave.fbd.
+                    const std::wstring bdir = dir + L"\\backups";
+                    CreateDirectoryW(bdir.c_str(), nullptr);
+                    SYSTEMTIME st;
+                    GetLocalTime(&st);
+                    wchar_t name[96];
+                    swprintf(name, 96, L"\\backup_%04d%02d%02d_%02d%02d%02d_%03d_previous-sheet.fbd", st.wYear, st.wMonth, st.wDay,
+                             st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
+                    if (CopyFileW(path.c_str(), (bdir + name).c_str(), TRUE))
+                        SetStatus(L"Started a new blank sheet. The previous sheet is kept: File > Restore from Backup (previous-sheet).", false);
+                    else
+                    {
+                        // Could not keep it: do NOT throw it away - resume it instead.
+                        startupAction = StartupAction::Resume;
+                    }
+                }
+                if (hasContent && startupAction != StartupAction::Blank)
                 {
                     // Same identity rule as the Win32 app (F1): link the recovered sheet to a named file only when the
                     // autosave's own SOURCE_FILE agrees with settings.txt's LASTFILE; otherwise it is an unsaved sheet.
@@ -1717,6 +1758,7 @@ namespace winrt::FishBalanceWinUI::implementation
         m_baseCash.clear();
         ClearForm();
         FilterBox().Text(L"");
+        if (OvFilterBox()) OvFilterBox().Text(L""); // the shared summary filter (B3) is cleared with the sheet; its handler syncs the other two
         m_suppressDirty = false;
         m_currentFile.clear();
         m_finalizedDate.clear();
@@ -2204,6 +2246,33 @@ namespace winrt::FishBalanceWinUI::implementation
         Recalculate();
     }
 
+    // B3 (v0.25.0): the three summary tabs share one filter (same as the Win32 app since v0.19.0): typing in one box
+    // copies the text to the other two and redraws the three reports. The entries list keeps its own filter.
+    void MainWindow::SumFilter_TextChanged(Windows::Foundation::IInspectable const& sender,
+                                           Controls::TextChangedEventArgs const&)
+    {
+        if (m_closed || m_syncingSumFilter)
+            return;
+        auto box = sender.try_as<Controls::TextBox>();
+        if (!box)
+            return;
+        // WinUI raises TextChanged later (not inside Text()), so a flag cannot stop the echo from the boxes we copy into.
+        // Instead: a box whose text already equals the shared filter has nothing new to say (this is what made the caret jump).
+        if (ToStd(box.Text()) == m_summaryFilter)
+            return;
+        m_syncingSumFilter = true;
+        m_summaryFilter = ToStd(box.Text());
+        auto put = [&](Controls::TextBox const& other) {
+            if (other && other != box && ToStd(other.Text()) != m_summaryFilter)
+                other.Text(hstring{ m_summaryFilter });
+        };
+        put(OvFilterBox());
+        put(BkFilterBox());
+        put(SpFilterBox());
+        m_syncingSumFilter = false;
+        RefreshOverview(); // also redraws Breakdown and By Species
+    }
+
     void MainWindow::Filter_TextChanged(Windows::Foundation::IInspectable const&,
                                         Controls::TextChangedEventArgs const&)
     {
@@ -2652,13 +2721,14 @@ namespace winrt::FishBalanceWinUI::implementation
         if (m_closed || !OvList())
             return;
         OvList().Items().Clear();
-        const GroupedTotalsResult totals = ComputeGroupedTotals(m_entries, true);
+        const GroupedTotalsResult totals = ComputeGroupedTotals(FilterEntries(m_entries, m_summaryFilter), true);
         for (const GroupedTotal& row : totals.rows)
         {
             const std::wstring cells[3] = { row.key, FormatKg(row.kgs), FormatMoney(row.amt) };
             OvList().Items().Append(MakeOverviewRow(cells, false));
         }
-        const std::wstring grand[3] = { L"GRAND TOTAL", FormatKg(totals.grandKgs), FormatMoney(totals.grandAmt) };
+        const std::wstring grand[3] = { NormalizeFilterText(m_summaryFilter).empty() ? L"GRAND TOTAL" : L"GRAND TOTAL (filtered)",
+                                        FormatKg(totals.grandKgs), FormatMoney(totals.grandAmt) };
         OvList().Items().Append(MakeOverviewRow(grand, true));
         RefreshBreakdown();
         RefreshBySpecies();
@@ -2907,7 +2977,7 @@ namespace winrt::FishBalanceWinUI::implementation
         m_bkRefs.clear();
         m_bkItemRef.clear();
 
-        const std::vector<SupplierGroup> data = BuildBreakdownData(m_entries);
+        const std::vector<SupplierGroup> data = BuildBreakdownData(FilterEntries(m_entries, m_summaryFilter));
         const std::vector<BreakdownRowRef> refs = BuildBreakdownRowRefs(data);
         size_t next = 0; // refs are in exactly the order the rows are added below
         auto addRef = [&]() {
@@ -2967,7 +3037,7 @@ namespace winrt::FishBalanceWinUI::implementation
             std::function<void()> fill;
         };
         auto st = std::make_shared<State>();
-        st->entries = m_entries;
+        st->entries = FilterEntries(m_entries, m_summaryFilter); // the rows on screen were built from the filtered entries
         st->ref = ref;
 
         const wchar_t* const names[6] = { L"Supplier", L"Species", L"Date", L"Kgs", L"Price ($/kg)", L"Total ($)" };
@@ -3101,18 +3171,19 @@ namespace winrt::FishBalanceWinUI::implementation
     // By Species tab: same ComputeSpeciesStats as the Win32 list. Always uses ALL entries, not the filtered view.
     void MainWindow::RefreshBySpecies()
     {
-        if (m_closed || !TabPage3())
+        if (m_closed || !SpeciesList())
             return;
-        TabPage3().Items().Clear();
-        const SpeciesStatsResult stats = ComputeSpeciesStats(m_entries);
+        SpeciesList().Items().Clear();
+        const SpeciesStatsResult stats = ComputeSpeciesStats(FilterEntries(m_entries, m_summaryFilter));
         for (const SpeciesStat& row : stats.rows)
         {
             const std::wstring cells[6] = { row.species, FormatKg(row.kgs), FormatMoney(row.amt),
                                             FormatMoney(row.avgPrice), FormatMoney(row.maxPrice), FormatMoney(row.minPrice) };
-            TabPage3().Items().Append(MakeSpeciesRow(cells, false));
+            SpeciesList().Items().Append(MakeSpeciesRow(cells, false));
         }
-        const std::wstring grand[6] = { L"GRAND TOTAL", FormatKg(stats.grandKgs), FormatMoney(stats.grandAmt), L"", L"", L"" };
-        TabPage3().Items().Append(MakeSpeciesRow(grand, true));
+        const std::wstring grand[6] = { NormalizeFilterText(m_summaryFilter).empty() ? L"GRAND TOTAL" : L"GRAND TOTAL (filtered)",
+                                        FormatKg(stats.grandKgs), FormatMoney(stats.grandAmt), L"", L"", L"" };
+        SpeciesList().Items().Append(MakeSpeciesRow(grand, true));
     }
     namespace
     {

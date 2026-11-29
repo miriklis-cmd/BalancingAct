@@ -68,6 +68,8 @@ namespace winrt::FishBalanceWinUI::implementation
                                Microsoft::UI::Xaml::Controls::TextChangedEventArgs const& e);
         void Box_TextChanged(Windows::Foundation::IInspectable const& sender,
                              Microsoft::UI::Xaml::Controls::TextChangedEventArgs const& e);
+        void SumFilter_TextChanged(Windows::Foundation::IInspectable const& sender,
+                                   Microsoft::UI::Xaml::Controls::TextChangedEventArgs const& e);
         void Filter_TextChanged(Windows::Foundation::IInspectable const& sender,
                                 Microsoft::UI::Xaml::Controls::TextChangedEventArgs const& e);
         void BreakdownList_DoubleTapped(Windows::Foundation::IInspectable const& sender,
@@ -159,6 +161,8 @@ namespace winrt::FishBalanceWinUI::implementation
         bool m_diffOk = false;          // ... and Debtor + Cash balances the entered total
         bool m_allowMixedDates = false; // user said Yes to the Different Date warning for this sheet
         ULONGLONG m_ddClosedTick = 0;   // when a Supplier/Species dropdown last closed (see Combo_EnterKey)
+        bool m_syncingSumFilter = false;
+        std::wstring m_summaryFilter;   // B3 (v0.25.0): one filter shared by Total Overview / Breakdown / By Species
         bool m_dirty = false;           // unsaved changes
         bool m_suppressDirty = false;   // true while a file is being loaded into the boxes
         std::wstring m_baseDebtor, m_baseCash; // Debtor/Cash text as last loaded/saved: WinUI raises TextChanged

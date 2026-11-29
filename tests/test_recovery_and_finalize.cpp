@@ -278,3 +278,32 @@ TEST_SUITE("autosave / backup decisions") {
         CHECK(BackupIntervalElapsed(1000, 1000 + interval + 5000, interval));
     }
 }
+
+TEST_SUITE("B4 start-up behaviour (v0.25.0)") {
+    static Entry DatedEntry(const wchar_t* d) { Entry e; e.supplier = L"S"; e.product = L"P"; e.date = d; return e; }
+    TEST_CASE("ClampStartupMode keeps 0 and 2, anything else becomes 1 (ask if old)") {
+        CHECK(ClampStartupMode(0) == 0);
+        CHECK(ClampStartupMode(1) == 1);
+        CHECK(ClampStartupMode(2) == 2);
+        CHECK(ClampStartupMode(-4) == 1);
+        CHECK(ClampStartupMode(99) == 1);
+    }
+    TEST_CASE("NewestEntryDate / SheetIsFromEarlierDay") {
+        std::vector<Entry> v{ DatedEntry(L"2026-11-20"), DatedEntry(L"2026-11-27"), DatedEntry(L"") };
+        CHECK(NewestEntryDate(v) == L"2026-11-27");
+        CHECK(SheetIsFromEarlierDay(v, L"2026-11-28"));
+        CHECK_FALSE(SheetIsFromEarlierDay(v, L"2026-11-27"));
+        CHECK_FALSE(SheetIsFromEarlierDay(v, L"2026-11-26"));
+        CHECK_FALSE(SheetIsFromEarlierDay({}, L"2026-11-28"));
+        std::vector<Entry> undated{ DatedEntry(L"") };
+        CHECK_FALSE(SheetIsFromEarlierDay(undated, L"2026-11-28"));
+    }
+    TEST_CASE("DecideStartupAction") {
+        CHECK(DecideStartupAction(0, true, true) == StartupAction::Resume);
+        CHECK(DecideStartupAction(2, true, false) == StartupAction::Blank);
+        CHECK(DecideStartupAction(1, true, true) == StartupAction::Ask);
+        CHECK(DecideStartupAction(1, true, false) == StartupAction::Resume);
+        CHECK(DecideStartupAction(7, true, true) == StartupAction::Ask);   // junk value = default
+        CHECK(DecideStartupAction(2, false, true) == StartupAction::Resume); // nothing to hide
+    }
+}
