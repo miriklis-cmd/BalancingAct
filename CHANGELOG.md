@@ -21,6 +21,9 @@ for prime time (released).
 - WinUI prototype (not part of the Win32 build): step 5c compacts the Data Entry grid; field labels became placeholders + tooltips; opening a file no longer reports "unsaved changes" (Debtor/Cash TextChanged arrives after the loading guard is cleared; now compared against the loaded/saved text); step 6a adds the Breakdown tab with a drill-down dialog; step 6b adds the By Species tab.
 - (nothing queued yet — see ROADMAP.md for what's planned next)
 
+## [0.25.7] - 2026-11-29
+- **D6 step 1 (WinUI code split, no behaviour change):** Tools > Settings and the list text size moved out of `MainWindow.xaml.cpp` into `winui/FishBalanceWinUI/Forms/SettingsDialog.cpp` (about 330 lines). They are now members `MainWindow::ShowSettings()` and `MainWindow::ApplyListTextSize()` (declared in `MainWindow.xaml.h`); previously they were lambdas inside `Root_Loaded`. The new file is not a project item to compile: `MainWindow.xaml.cpp` `#include`s it (the same rule as the `src/services` files), and it is listed in the project as a `None` item so it shows in Solution Explorer.
+
 ## [0.25.6] - 2026-11-29
 - Confirmed by Jack: all 4 UI tests pass.
 - UI tests: the third run could not find even the box it was typing in, which points at the terminal window covering the app (clicks go to whatever is on top). The tests now bring the app to the front before every click and before typing. No app change.

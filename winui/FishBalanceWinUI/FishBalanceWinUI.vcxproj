@@ -204,6 +204,7 @@
   -->
   <ItemGroup>
     <None Include="FishBalanceWinUI_TemporaryKey.pfx" />
+    <None Include="Forms\SettingsDialog.cpp" />   <!-- D6: shown here only; MainWindow.xaml.cpp #includes it (not compiled on its own) -->
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
