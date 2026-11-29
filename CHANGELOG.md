@@ -21,6 +21,9 @@ for prime time (released).
 - WinUI prototype (not part of the Win32 build): step 5c compacts the Data Entry grid; field labels became placeholders + tooltips; opening a file no longer reports "unsaved changes" (Debtor/Cash TextChanged arrives after the loading guard is cleared; now compared against the loaded/saved text); step 6a adds the Breakdown tab with a drill-down dialog; step 6b adds the By Species tab.
 - (nothing queued yet — see ROADMAP.md for what's planned next)
 
+## [0.25.8] - 2026-11-29
+- **Repo hygiene:** the 0.25.6 push committed the UI test project's `bin/` and `obj/` build output (about 190 files, 3 MB) and `ui_dump.txt`, plus a stray copy of `FilterBoxTests.cs` under `winui/tests/`. `.gitignore` now ignores `bin/`, `obj/` and `ui_dump.txt`, and `push_update.ps1` blocks them. Clean-up commands are in the delivery message. `ui_dump.txt` lists on-screen text and may contain real supplier names: checked/purged per DevelopmentWorkflow "Git history cleanup".
+
 ## [0.25.7] - 2026-11-29
 - **D6 step 1 (WinUI code split, no behaviour change):** Tools > Settings and the list text size moved out of `MainWindow.xaml.cpp` into `winui/FishBalanceWinUI/Forms/SettingsDialog.cpp` (about 330 lines). They are now members `MainWindow::ShowSettings()` and `MainWindow::ApplyListTextSize()` (declared in `MainWindow.xaml.h`); previously they were lambdas inside `Root_Loaded`. The new file is not a project item to compile: `MainWindow.xaml.cpp` `#include`s it (the same rule as the `src/services` files), and it is listed in the project as a `None` item so it shows in Solution Explorer.
 

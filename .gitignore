@@ -1,6 +1,11 @@
 # Build outputs
 out/
 build/
+# v0.25.8: .NET build output (the UI test project) and the UI test's diagnostic dump, which lists what is on screen
+# (can include real supplier names): never commit these.
+bin/
+obj/
+ui_dump.txt
 *.exe
 *.obj
 *.res
