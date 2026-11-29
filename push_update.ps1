@@ -38,7 +38,7 @@ if ([string]::IsNullOrWhiteSpace($remotes)) {
 #    line of defence behind .gitignore (a file that is already tracked, or added with
 #    `git add -f`, ignores .gitignore). A real saved sheet (15-10-26.fbd) once got
 #    into public history this way; it was removed 2026-11-25.
-$blocked = '^(data|private)/|(^|/)(history|backups)/|\.fbd$|(^|/)(names|settings|recent|emails)\.txt$|(^|/)portable\.txt$|client_secret.*\.json$|gmail_refresh\.bin$|\.pfx$|\.tmp$|(^|/)\.xdp-'
+$blocked = '^(data|private)/|(^|/)(history|backups)/|\.fbd$|(^|/)(names|settings|recent|emails)\.txt$|(^|/)portable\.txt$|client_secret.*\.json$|gmail_refresh\.bin$|\.pfx$|\.tmp$|(^|/)\.xdp-|(^|/)(bin|obj)/|(^|/)ui_dump\.txt$'
 
 function Test-Blocked($files) {
     $hits = @($files | Where-Object { $_ -and ($_ -match $blocked) })
