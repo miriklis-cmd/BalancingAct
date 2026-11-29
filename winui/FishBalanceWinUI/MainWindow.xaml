@@ -126,7 +126,7 @@
                     <Border x:Name="Sel0" CornerRadius="8,8,0,0" Background="{ThemeResource TabSelBrush}"
                             BorderBrush="{ThemeResource LineBrush}" BorderThickness="1,1,1,0" />
                     <StackPanel Padding="14,5,14,0">
-                        <TextBlock x:Name="TabText0" Text="Data Entry" FontSize="13" Margin="0,0,0,5" />
+                        <TextBlock x:Name="TabText0" AutomationProperties.AutomationId="TabText0" Text="Data Entry" FontSize="13" Margin="0,0,0,5" />
                         <Rectangle x:Name="Under0" Height="2" RadiusX="1" RadiusY="1"
                                    Fill="{ThemeResource TabAccentBrush}" Margin="-2,0" />
                     </StackPanel>
@@ -135,7 +135,7 @@
                     <Border x:Name="Sel1" CornerRadius="8,8,0,0" Background="{ThemeResource TabSelBrush}"
                             BorderBrush="{ThemeResource LineBrush}" BorderThickness="1,1,1,0" Visibility="Collapsed" />
                     <StackPanel Padding="14,5,14,0">
-                        <TextBlock x:Name="TabText1" Text="Total Overview" FontSize="13" Margin="0,0,0,5" />
+                        <TextBlock x:Name="TabText1" AutomationProperties.AutomationId="TabText1" Text="Total Overview" FontSize="13" Margin="0,0,0,5" />
                         <Rectangle x:Name="Under1" Height="2" RadiusX="1" RadiusY="1"
                                    Fill="{ThemeResource TabAccentBrush}" Margin="-2,0" Visibility="Collapsed" />
                     </StackPanel>
@@ -144,7 +144,7 @@
                     <Border x:Name="Sel2" CornerRadius="8,8,0,0" Background="{ThemeResource TabSelBrush}"
                             BorderBrush="{ThemeResource LineBrush}" BorderThickness="1,1,1,0" Visibility="Collapsed" />
                     <StackPanel Padding="14,5,14,0">
-                        <TextBlock x:Name="TabText2" Text="Breakdown" FontSize="13" Margin="0,0,0,5" />
+                        <TextBlock x:Name="TabText2" AutomationProperties.AutomationId="TabText2" Text="Breakdown" FontSize="13" Margin="0,0,0,5" />
                         <Rectangle x:Name="Under2" Height="2" RadiusX="1" RadiusY="1"
                                    Fill="{ThemeResource TabAccentBrush}" Margin="-2,0" Visibility="Collapsed" />
                     </StackPanel>
@@ -153,7 +153,7 @@
                     <Border x:Name="Sel3" CornerRadius="8,8,0,0" Background="{ThemeResource TabSelBrush}"
                             BorderBrush="{ThemeResource LineBrush}" BorderThickness="1,1,1,0" Visibility="Collapsed" />
                     <StackPanel Padding="14,5,14,0">
-                        <TextBlock x:Name="TabText3" Text="By Species" FontSize="13" Margin="0,0,0,5" />
+                        <TextBlock x:Name="TabText3" AutomationProperties.AutomationId="TabText3" Text="By Species" FontSize="13" Margin="0,0,0,5" />
                         <Rectangle x:Name="Under3" Height="2" RadiusX="1" RadiusY="1"
                                    Fill="{ThemeResource TabAccentBrush}" Margin="-2,0" Visibility="Collapsed" />
                     </StackPanel>
@@ -199,7 +199,7 @@
                             </Border>
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Grid.Column="3">
                                 <TextBlock Text="Filter" VerticalAlignment="Center" />
-                                <TextBox x:Name="OvFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
+                                <TextBox x:Name="OvFilterBox" AutomationProperties.AutomationId="OvFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
                                          ToolTipService.ToolTip="Narrows this report and the other two reports. The entries list has its own filter."
                                          TextChanged="SumFilter_TextChanged" />
                             </StackPanel>
@@ -209,7 +209,7 @@
                             <ColumnDefinition Width="5*" />
                             <ColumnDefinition Width="6*" />
                         </Grid.ColumnDefinitions>
-                        <ListView Grid.Column="0" x:Name="OvList" Background="{ThemeResource CardBrush}"
+                        <ListView Grid.Column="0" x:Name="OvList" AutomationProperties.AutomationId="OvList" Background="{ThemeResource CardBrush}"
                                   BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" CornerRadius="8" MinHeight="200">
                             <ListView.Header>
                                 <Grid Background="{ThemeResource HeaderBrush}">
@@ -234,7 +234,7 @@
                             </ListView.ItemContainerStyle>
                         </ListView>
                         <!-- Books table (v5a): one row per book. Column widths must match kBookWidths[] in MainWindow.xaml.cpp. -->
-                        <ListView Grid.Column="1" x:Name="BooksList" Background="{ThemeResource CardBrush}"
+                        <ListView Grid.Column="1" x:Name="BooksList" AutomationProperties.AutomationId="BooksList" Background="{ThemeResource CardBrush}"
                                   BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" CornerRadius="8" MinHeight="200">
                             <ListView.Header>
                                 <Grid Background="{ThemeResource HeaderBrush}">
@@ -276,20 +276,20 @@
                         <!-- Same three buttons as the Win32 Breakdown tab -->
                         <Grid Grid.Row="0">
                         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
-                            <Button x:Name="BkPreviewButton" Content="Print Preview..." Click="PrintPreview_Click" />
-                            <Button x:Name="BkPrintButton" Content="Print / Save as PDF..." Click="Print_Click" />
-                            <Button x:Name="BkEmailButton" Content="Email All Suppliers..." Click="EmailAll_Click" />
+                            <Button x:Name="BkPreviewButton" AutomationProperties.AutomationId="BkPreviewButton" Content="Print Preview..." Click="PrintPreview_Click" />
+                            <Button x:Name="BkPrintButton" AutomationProperties.AutomationId="BkPrintButton" Content="Print / Save as PDF..." Click="Print_Click" />
+                            <Button x:Name="BkEmailButton" AutomationProperties.AutomationId="BkEmailButton" Content="Email All Suppliers..." Click="EmailAll_Click" />
                             <TextBlock Text="Double-click a row to list the entries behind it." Opacity="0.7" FontSize="12"
                                        VerticalAlignment="Center" Margin="12,0,0,0" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
                             <TextBlock Text="Filter" VerticalAlignment="Center" />
-                            <TextBox x:Name="BkFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
+                            <TextBox x:Name="BkFilterBox" AutomationProperties.AutomationId="BkFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
                                      ToolTipService.ToolTip="Narrows this report and the other two reports. The entries list has its own filter."
                                      TextChanged="SumFilter_TextChanged" />
                         </StackPanel>
                         </Grid>
-                        <ListView Grid.Row="1" x:Name="BreakdownList" SelectionMode="Single" DoubleTapped="BreakdownList_DoubleTapped"
+                        <ListView Grid.Row="1" x:Name="BreakdownList" AutomationProperties.AutomationId="BreakdownList" SelectionMode="Single" DoubleTapped="BreakdownList_DoubleTapped"
                                   Background="{ThemeResource CardBrush}" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}"
                                   CornerRadius="8" MinHeight="200">
                             <ListView.Header>
@@ -325,11 +325,11 @@
                     </Grid.RowDefinitions>
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Grid.Row="0" HorizontalAlignment="Right">
                             <TextBlock Text="Filter" VerticalAlignment="Center" />
-                            <TextBox x:Name="SpFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
+                            <TextBox x:Name="SpFilterBox" AutomationProperties.AutomationId="SpFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
                                      ToolTipService.ToolTip="Narrows this report and the other two reports. The entries list has its own filter."
                                      TextChanged="SumFilter_TextChanged" />
                         </StackPanel>
-                    <ListView Grid.Row="1" x:Name="SpeciesList" SelectionMode="None"
+                    <ListView Grid.Row="1" x:Name="SpeciesList" AutomationProperties.AutomationId="SpeciesList" SelectionMode="None"
                               Background="{ThemeResource CardBrush}" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}"
                               CornerRadius="8" MinHeight="200">
                         <ListView.Header>
@@ -391,14 +391,14 @@
                                 <ColumnDefinition Width="2.18*" />
                                 <ColumnDefinition Width="2.16*" />
                             </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="SupplierBox" PlaceholderText="Supplier" ToolTipService.ToolTip="Supplier" Grid.Column="0"
+                            <ComboBox x:Name="SupplierBox" AutomationProperties.AutomationId="SupplierBox" PlaceholderText="Supplier" ToolTipService.ToolTip="Supplier" Grid.Column="0"
                                       IsEditable="True" HorizontalAlignment="Stretch" DropDownClosed="Combo_DropDownClosed" />
-                            <ComboBox x:Name="SpeciesBox" PlaceholderText="Species" ToolTipService.ToolTip="Species" Grid.Column="1"
+                            <ComboBox x:Name="SpeciesBox" AutomationProperties.AutomationId="SpeciesBox" PlaceholderText="Species" ToolTipService.ToolTip="Species" Grid.Column="1"
                                       IsEditable="True" HorizontalAlignment="Stretch" DropDownClosed="Combo_DropDownClosed" />
-                            <TextBox x:Name="KgsBox" PlaceholderText="Kgs" ToolTipService.ToolTip="Kgs" Grid.Column="2" MaxLength="200" KeyDown="Price_KeyDown" TextChanged="Draft_TextChanged" />
-                            <TextBox x:Name="PriceBox" PlaceholderText="Price / kg" ToolTipService.ToolTip="Price per kg" Grid.Column="3"
+                            <TextBox x:Name="KgsBox" AutomationProperties.AutomationId="KgsBox" PlaceholderText="Kgs" ToolTipService.ToolTip="Kgs" Grid.Column="2" MaxLength="200" KeyDown="Price_KeyDown" TextChanged="Draft_TextChanged" />
+                            <TextBox x:Name="PriceBox" AutomationProperties.AutomationId="PriceBox" PlaceholderText="Price / kg" ToolTipService.ToolTip="Price per kg" Grid.Column="3"
                                      KeyDown="Price_KeyDown" TextChanged="Draft_TextChanged" />
-                            <Button x:Name="AddButton" Content="Add Entry" Grid.Column="4"
+                            <Button x:Name="AddButton" AutomationProperties.AutomationId="AddButton" Content="Add Entry" Grid.Column="4"
                                     VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
                                     Style="{StaticResource AccentButtonStyle}" Click="Add_Click" />
                         </Grid>
@@ -412,15 +412,15 @@
                                 <ColumnDefinition Width="1.83*" />
                                 <ColumnDefinition Width="2.32*" />
                             </Grid.ColumnDefinitions>
-                            <CalendarDatePicker x:Name="DateBox" PlaceholderText="Date" ToolTipService.ToolTip="Date" Grid.Column="0"
+                            <CalendarDatePicker x:Name="DateBox" AutomationProperties.AutomationId="DateBox" PlaceholderText="Date" ToolTipService.ToolTip="Date" Grid.Column="0"
                                                 HorizontalAlignment="Stretch"
                                                 DateFormat="{}{day.integer(2)}/{month.integer(2)}/{year.full}" />
-                            <TextBox x:Name="NotesBox" PlaceholderText="Notes" ToolTipService.ToolTip="Notes" MaxLength="4096" Grid.Column="1" KeyDown="Price_KeyDown" TextChanged="Draft_TextChanged" />
-                            <TextBox x:Name="BookBox" ToolTipService.ToolTip="Book (new entries go in this book)" Grid.Column="2" IsReadOnly="True" Text="(no book)"
+                            <TextBox x:Name="NotesBox" AutomationProperties.AutomationId="NotesBox" PlaceholderText="Notes" ToolTipService.ToolTip="Notes" MaxLength="4096" Grid.Column="1" KeyDown="Price_KeyDown" TextChanged="Draft_TextChanged" />
+                            <TextBox x:Name="BookBox" AutomationProperties.AutomationId="BookBox" ToolTipService.ToolTip="Book (new entries go in this book)" Grid.Column="2" IsReadOnly="True" Text="(no book)"
                                      FontWeight="SemiBold" />
-                            <Button x:Name="DuplicateButton" Content="Duplicate Entry" Grid.Column="3"
+                            <Button x:Name="DuplicateButton" AutomationProperties.AutomationId="DuplicateButton" Content="Duplicate Entry" Grid.Column="3"
                                     VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Click="Duplicate_Click" />
-                            <Button x:Name="RepeatButton" Content="Repeat Supplier / Species" Grid.Column="4"
+                            <Button x:Name="RepeatButton" AutomationProperties.AutomationId="RepeatButton" Content="Repeat Supplier / Species" Grid.Column="4"
                                     VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Click="Repeat_Click" />
                         </Grid>
 
@@ -434,13 +434,13 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="260" />
                             </Grid.ColumnDefinitions>
-                            <Button x:Name="DeleteButton" Grid.Column="0" Click="Delete_Click">
+                            <Button x:Name="DeleteButton" AutomationProperties.AutomationId="DeleteButton" Grid.Column="0" Click="Delete_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE74D;" FontSize="16" Foreground="#D13438" />
                                     <TextBlock Text="Delete Selected" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="EditButton" Grid.Column="1" Click="Edit_Click">
+                            <Button x:Name="EditButton" AutomationProperties.AutomationId="EditButton" Grid.Column="1" Click="Edit_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE70F;" FontSize="16" Foreground="{ThemeResource IconBlueBrush}" />
                                     <TextBlock Text="Edit Selected" VerticalAlignment="Center" />
@@ -460,12 +460,12 @@
                                 </StackPanel>
                             </Button>
                             <TextBlock Grid.Column="4" Text="Filter" VerticalAlignment="Center" />
-                            <TextBox x:Name="FilterBox" Grid.Column="5" PlaceholderText="Filter entries..."
+                            <TextBox x:Name="FilterBox" AutomationProperties.AutomationId="FilterBox" Grid.Column="5" PlaceholderText="Filter entries..."
                                      TextChanged="Filter_TextChanged" />
                         </Grid>
 
                         <!-- Entries table. Column widths must match kCols[] in MainWindow.xaml.cpp. -->
-                        <ListView Grid.Row="4" x:Name="EntriesList" SelectionMode="Extended" SelectionChanged="EntriesList_SelectionChanged" DoubleTapped="EntriesList_DoubleTapped" RightTapped="EntriesList_RightTapped" Background="{ThemeResource CardBrush}"
+                        <ListView Grid.Row="4" x:Name="EntriesList" AutomationProperties.AutomationId="EntriesList" SelectionMode="Extended" SelectionChanged="EntriesList_SelectionChanged" DoubleTapped="EntriesList_DoubleTapped" RightTapped="EntriesList_RightTapped" Background="{ThemeResource CardBrush}"
                                   BorderThickness="1" BorderBrush="{ThemeResource LineBrush}" CornerRadius="8" MinHeight="200">
                             <ListView.Header>
                                 <Grid Background="{ThemeResource HeaderBrush}">
@@ -528,10 +528,10 @@
                                            Text="" Foreground="Crimson" TextWrapping="Wrap" VerticalAlignment="Center" />
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Debtor amount(s)" VerticalAlignment="Center" Margin="0,0,16,0" />
-                                <TextBox x:Name="DebtorBox" Grid.Row="1" Grid.Column="1" MaxLength="4096"
+                                <TextBox x:Name="DebtorBox" AutomationProperties.AutomationId="DebtorBox" Grid.Row="1" Grid.Column="1" MaxLength="4096"
                                          PlaceholderText="e.g. 1000+250-40" TextChanged="Box_TextChanged" />
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="Cash amount(s)" VerticalAlignment="Center" Margin="0,0,16,0" />
-                                <TextBox x:Name="CashBox" Grid.Row="2" Grid.Column="1" MaxLength="4096"
+                                <TextBox x:Name="CashBox" AutomationProperties.AutomationId="CashBox" Grid.Row="2" Grid.Column="1" MaxLength="4096"
                                          PlaceholderText="e.g. 530.50+120" TextChanged="Box_TextChanged" />
 
                                 <Rectangle Grid.Row="1" Grid.RowSpan="2" Grid.Column="2" Width="1" Margin="22,0"
@@ -561,7 +561,7 @@
                                 <TextBlock x:Name="DiffText" Grid.Row="2" Grid.Column="7" Text="$0.00"
                                            FontWeight="SemiBold" VerticalAlignment="Center" />
 
-                                <Button x:Name="FinalizeButton" Grid.Row="1" Grid.RowSpan="2" Grid.Column="9"
+                                <Button x:Name="FinalizeButton" AutomationProperties.AutomationId="FinalizeButton" Grid.Row="1" Grid.RowSpan="2" Grid.Column="9"
                                         Content="Finalize Day" VerticalAlignment="Center" MinHeight="36" MinWidth="140"
                                         Click="Finalize_Click" />
 
@@ -584,11 +584,11 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="CountText" Grid.Column="0" Text="0 entries" FontSize="12" />
+            <TextBlock x:Name="CountText" AutomationProperties.AutomationId="CountText" Grid.Column="0" Text="0 entries" FontSize="12" />
             <Rectangle Grid.Column="1" Width="1" Height="14" Fill="{ThemeResource LineBrush}" />
-            <TextBlock x:Name="FileText" Grid.Column="2" Text="File: (unsaved)" FontSize="12" />
+            <TextBlock x:Name="FileText" AutomationProperties.AutomationId="FileText" Grid.Column="2" Text="File: (unsaved)" FontSize="12" />
             <Rectangle Grid.Column="3" Width="1" Height="14" Fill="{ThemeResource LineBrush}" />
-            <TextBlock x:Name="StatusMsg" Grid.Column="4" Text="Prototype - open or save a .fbd file from the File menu." FontSize="12" />
+            <TextBlock x:Name="StatusMsg" AutomationProperties.AutomationId="StatusMsg" Grid.Column="4" Text="Prototype - open or save a .fbd file from the File menu." FontSize="12" />
             <TextBlock x:Name="SelText" Grid.Column="5" Text="" FontSize="12" FontWeight="SemiBold" Margin="0,0,16,0" />
             <TextBlock x:Name="VersionText" Grid.Column="6" Text="WinUI" FontSize="12" Opacity="0.7" />
         </Grid>

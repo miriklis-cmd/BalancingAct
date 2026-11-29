@@ -88,14 +88,17 @@ DrillSortKey DrillSortKeyForColumn(int col) {
 
 void FillDrillList() {
     ListView_DeleteAllItems(g_hDrillList);
-    DrillDownResult res = ComputeDrillDown(FilterEntries(g_entries, g_summaryFilter), g_drillRef); // v0.25.0: the Breakdown row was built from the filtered entries
-    SortDrillDownIndices(g_entries, res.indices, DrillSortKeyForColumn(g_drillSortCol), g_drillSortAsc);
+    // v0.25.0: the Breakdown row was built from the filtered entries, so the indices ComputeDrillDown returns are positions
+    // in THAT list - every later lookup must use the same list (0.25.1 fix: 0.25.0 indexed the unfiltered g_entries here).
+    const std::vector<Entry> shown = FilterEntries(g_entries, g_summaryFilter);
+    DrillDownResult res = ComputeDrillDown(shown, g_drillRef);
+    SortDrillDownIndices(shown, res.indices, DrillSortKeyForColumn(g_drillSortCol), g_drillSortAsc);
     UpdateDrillSortArrow();
 
     int row = 0;
     size_t notShown = 0; // rows the list control refused - reported next to the total, never dropped silently
     for (size_t idx : res.indices) {
-        const Entry& e = g_entries[idx];
+        const Entry& e = shown[idx];
         LVITEMW item{};
         item.mask = LVIF_TEXT;
         item.iItem = row;

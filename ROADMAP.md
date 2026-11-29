@@ -4,9 +4,9 @@ This is the current plan: where we are, what is next, what is not built, and wha
 (every version's test checklist, the 0.9.x status notes) is frozen in `ROADMAP_ARCHIVE.md`; version-by-version detail
 is in `CHANGELOG.md`; manual checks still to do are in `Testing.md`.
 
-## Where we are (v0.25.0, 2026-11-28)
+## Where we are (v0.25.2, 2026-11-29)
 
-**v0.25.0 (written, not yet built or tested by Jack):** B3 WinUI filter boxes on Overview / Breakdown / By Species (plus a Breakdown double-click fix in both apps) and B4 start-up behaviour setting (WinUI). Everything from 0.24.6 to 0.24.16 (crash recovery, half-typed row recovery, backups warning, Finalize wording, Win32 text size, push guard, history clean-up) was tested OK by Jack on both apps except the items still open in Testing.md. Still open: Win32 Species/Supplier combo glitch (diagnostic build planned after the testing is finished).
+**v0.25.1 built and tested "working" by Jack 2026-11-29 (the Filter-box caret fix; the other 0.25.0 checks are listed in Testing.md).** **v0.25.0 (B3/B4):** B3 WinUI filter boxes on Overview / Breakdown / By Species (plus a Breakdown double-click fix in both apps) and B4 start-up behaviour setting (WinUI). Everything from 0.24.6 to 0.24.16 (crash recovery, half-typed row recovery, backups warning, Finalize wording, Win32 text size, push guard, history clean-up) was tested OK by Jack on both apps except the items still open in Testing.md. Still open: Win32 Species/Supplier combo glitch (diagnostic build planned after the testing is finished).
 
 **Older note (v0.24.5, 2026-11-25):**
 
@@ -41,8 +41,8 @@ The old "Next" list (split stages, WinUI prototype steps) is finished or history
 **Phase B - WinUI catch-up (the app Jack will use daily)**
 - B1. DONE v0.23.4 (tested OK by Jack 2026-11-25). Restore from Backup (file picker in `backups\`, safety snapshot of the current sheet first).
 - B2. Crash-recovery named file. (The "exit exception" seen when running WinUI under Visual Studio is thrown from VS's own XAML inspector, `WinUITap.dll`, with no app frames in the stack; Jack saw it twice, 2026-11-23. Not pursued unless it shows when run outside the debugger.)
-- B3. ~~Filter box on Total Overview, Breakdown and By Species in WinUI~~ - **written in v0.25.0, awaiting Jack's test**.
-- B4. ~~Start-up behaviour setting~~ - **written in v0.25.0 (WinUI), awaiting Jack's test**: Resume / Ask if the sheet is from an earlier day (default) / Blank. Win32 not done (a later, cheap port).
+- B3. ~~Filter box on Total Overview, Breakdown and By Species in WinUI~~ - **DONE v0.25.2, tested OK by Jack 2026-11-29**.
+- B4. ~~Start-up behaviour setting~~ - **DONE v0.25.2 (WinUI), tested OK by Jack 2026-11-29**: Resume / Ask if the sheet is from an earlier day (default) / Blank. Win32 not done (a later, cheap port).
 - B5. Dark theme (WinUI only).
 - B6. Check the WinUI menus against Win32 once more after B1-B3 (Email All Suppliers is on a button, not in a menu).
 
@@ -57,7 +57,7 @@ The old "Next" list (split stages, WinUI prototype steps) is finished or history
 - D2. Installer / packaging: the WinUI package is signed with a temporary key, so it only installs on this PC through Visual Studio. A second machine needs a proper signing certificate or a different packaging route.
 - D3. If Win32 stays: F16-F22 as one small stage (unchecked window-creation results, message-loop error, main-window position not clamped to monitors on restore, no `WM_DPICHANGED`). WinUI already checks the saved position is on a screen.
 - D4. DONE (checked 2026-11-20): the Google project's audience is **Internal** (own Workspace organisation), so sign-in does not expire after 7 days and no Google verification is needed. Only accounts on that domain can sign in. Do not click "Make external".
-- D5. Test coverage: `src/` logic is covered (353 tests) but WinUI-only code (settings, recent files, window placement, dialogs) has none. Move the logic that can be tested (recent-list handling, placement validation) into `src/` with tests when it next changes.
+- D5. (Update 2026-11-29: out-of-process UI tests exist now, `tests/ui_automation/`, 4 passing; see Testing.md.) Test coverage: `src/` logic is covered (353 tests) but WinUI-only code (settings, recent files, window placement, dialogs) has none. Move the logic that can be tested (recent-list handling, placement validation) into `src/` with tests when it next changes.
 - D6. WinUI should be layered like Win32 (it already shares core/data/services in `src/`; its forms layer is the problem). `winui/.../MainWindow.xaml.cpp` is 4,500 lines in one file; split it into `winui/.../Forms/` pieces (Manage Names, Settings, Print, About, Drill-down) one dialog at a time, starting next time one of them is edited. Decided 2026-11-20: WinUI is the main app, Win32 stays in use. Keep the unity-include rule for `PrintJob.cpp` / `ReportRender.cpp` / `Email.cpp` / `CsvExport.cpp` in mind (they are included in this file, not project items).
 
 **Phase E - later / only if decided**
@@ -71,7 +71,7 @@ The old "Next" list (split stages, WinUI prototype steps) is finished or history
 - **Price history / trend per species** (item 5 spec below) - table first, chart second.
 - **Highlight cheapest supplier per species** (Breakdown or By Species tab).
 - **Print / PDF for the Total Overview and By Species tabs** - only Breakdown prints today.
-- ~~Filter / search on the summary tabs~~ - done in v0.19.0 (Win32) and v0.25.0 (WinUI, awaiting test).
+- ~~Filter / search on the summary tabs~~ - done in v0.19.0 (Win32) and v0.25.0 (WinUI, tested OK 2026-11-29).
 - **Multi-machine, encryption, shared hosting (Bucket C)** - designed in `NETWORK_ARCHITECTURE.md`, nothing built.
 - **Encrypting `.fbd` / `emails.txt` / `settings.txt`** - v2 only; plaintext by decision for v1.
 - **Audit items still open** (`AuditFindings_2026-09-30.md`): F7 (data files live next to the exe, not in

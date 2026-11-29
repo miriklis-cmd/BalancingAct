@@ -21,6 +21,23 @@ for prime time (released).
 - WinUI prototype (not part of the Win32 build): step 5c compacts the Data Entry grid; field labels became placeholders + tooltips; opening a file no longer reports "unsaved changes" (Debtor/Cash TextChanged arrives after the loading guard is cleared; now compared against the loaded/saved text); step 6a adds the Breakdown tab with a drill-down dialog; step 6b adds the By Species tab.
 - (nothing queued yet — see ROADMAP.md for what's planned next)
 
+## [0.25.6] - 2026-11-29
+- Confirmed by Jack: all 4 UI tests pass.
+- UI tests: the third run could not find even the box it was typing in, which points at the terminal window covering the app (clicks go to whatever is on top). The tests now bring the app to the front before every click and before typing. No app change.
+
+## [0.25.5] - 2026-11-29
+- UI tests: the second run showed typing works (the typed box kept every character) and the failure was in the test itself: a tab that is not showing has its controls removed from the UI Automation tree, so the other two filter boxes could not be read. The tests now visit each tab to read its box. No app change.
+
+## [0.25.4] - 2026-11-29
+- UI tests: first run (Jack) built and attached to the app but could not find the filter boxes after clicking a tab. Tests now retry for 3 s, write `ui_dump.txt` (every element with an id or name, and whether it is off-screen) when a lookup fails, and no longer hide the real failure behind the clean-up step. No app change.
+
+## [0.25.3] - 2026-11-29
+- **UI test scaffold (WinUI):** `AutomationProperties.AutomationId` (same as the `x:Name`) added to the main controls in `MainWindow.xaml` (tabs, filter boxes, entry fields, buttons, lists, Debtor/Cash, Finalize, status texts). No behaviour change.
+- New `tests/ui_automation/` (.NET 8, MSTest + FlaUI): attaches to the running WinUI app and types into the three summary Filter boxes one key at a time (the check that would have caught the 0.25.0 caret bug). Changes no data. Not part of `run_tests.bat`. Written without a .NET SDK: not yet compiled.
+
+## [0.25.2] - 2026-11-29
+- **Fix (Win32):** with a Filter on, the Breakdown double-click window still showed the wrong entries (0.25.0 filtered the list for the row lookup but then read the entries from the unfiltered list). It now reads from the same filtered list. Found by Jack's test.
+
 ## [0.25.1] - 2026-11-28
 - **Fix (WinUI):** typing in the new summary Filter boxes made the caret jump to the start of the box. WinUI raises TextChanged late, so the boxes we copied the text into echoed an older value back into the box being typed in. A box whose text already equals the shared filter is now ignored.
 
