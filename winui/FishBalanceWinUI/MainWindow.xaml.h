@@ -132,6 +132,8 @@ namespace winrt::FishBalanceWinUI::implementation
         void RunEmailSuppliers(const std::map<std::wstring, EmailNotes>& notes);
         winrt::fire_and_forget ShowPrintPreview();
         winrt::fire_and_forget ShowAbout();
+        winrt::fire_and_forget ShowSettings();   // D6: defined in Forms/SettingsDialog.cpp (included by MainWindow.xaml.cpp)
+        void ApplyListTextSize();                // D6: same file
         winrt::fire_and_forget ShowPrintDialog();   // WinUI's own Print dialog (printer / copies / paper / orientation)
         winrt::fire_and_forget ShowDrillDown(BreakdownRowRef ref);
         void SetCurrentBook(const std::wstring& name, wchar_t type);

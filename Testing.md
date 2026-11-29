@@ -47,6 +47,13 @@ Jack, 2026-11-29: v0.25.1 built and tested, "working" (typing in the Filter boxe
 
 - [x] U: start the WinUI app, then in `tests\ui_automation` run `dotnet test`. 4 tests pass (3 typing tests, 1 clearing test). **Jack, 2026-11-29: 4/4 pass on v0.25.6** (first working run; the app is brought to the front by the tests themselves). See `tests\ui_automation\README.md`.
 
+## D6 split checks (v0.25.7, Settings dialog moved to its own file)
+
+- [ ] U: Build WinUI (a build error here means the move broke something: send me the first error). Tools > Settings opens with 4 tabs (Email, Backups & flags, Display & printing, Data & about).
+- [ ] U: Change the list text size to Large, press OK: the tables grow at once. Set it back to Normal.
+- [ ] U: Change something on each tab (for example the email subject, backup minutes, date format, "When the app starts"), OK, reopen Settings: every change is still there. Cancel discards changes.
+- [ ] U: Run the UI tests again (`dotnet test` in `tests\ui_automation`): 4 pass.
+
 ## Still to check (only Jack can do these)
 
 Tick each when done and add the date. Delete any you decide you do not care about.
