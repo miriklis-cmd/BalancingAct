@@ -40,15 +40,13 @@ no lost product, no wrong price, no wrong supplier attribution.
   close/handoff - the share always holds the authoritative version, but
   per-keystroke writes stay fast and local, never hitting the network
   directly.
-- **SQLite is a separate, derived reporting layer** (see ROADMAP.md's
-  hybrid architecture item), built by ingesting each day-file once it's
-  finalized (reusing `ParseFbdContent` - no new parsing logic needed).
-  Each machine keeps its own **local read-only cached replica** of the
-  SQLite database, refreshed periodically, rather than querying the
-  network copy directly - SQLite's own documentation is explicit that it
-  isn't reliable for concurrent access over network filesystems, and
-  lookback queries ("what did we achieve 3 months ago") don't need
-  to-the-second freshness the way the live `.fbd` view does.
+- **The price database is a separate, derived, disposable reporting layer** (see ROADMAP.md Bucket C item 6 and the
+  2026-11-04 decision): a **networked PostgreSQL** database, not a per-machine SQLite replica. (The earlier design here
+  was SQLite with a local read-only replica on each machine, because SQLite is unreliable over network file systems.
+  A server database removes that problem, so the replica idea is dropped.) The `.fbd` files stay the only source of
+  truth; the database is filled by ingesting each finalized day-file (reusing `ParseFbdContent` - no new parsing
+  logic) and can always be thrown away and rebuilt. Ingest never blocks or fails a Finalize. Single writer, one
+  transaction per date. Still open: where it runs (not the old domain controller), libpq vs ODBC, credentials, backups.
 - **Proposed refinement, not yet confirmed by Jack**: re-run the same
   ingestion (delete + re-insert that date's rows) whenever a *past* day's
   file is saved again, not just at the original finalization moment -
@@ -59,8 +57,8 @@ no lost product, no wrong price, no wrong supplier attribution.
 - **Proposed addition, not yet confirmed**: a manual "Tools > Rebuild
   Price History Database" command that wipes and re-ingests every
   day-file found in the history folder - covers first-time setup
-  (ingesting Jack's existing historical files), recovery if the SQLite
-  file is ever lost/corrupted, and general peace of mind.
+  (ingesting Jack's existing historical files), recovery if the PostgreSQL
+  database is ever lost/corrupted, and general peace of mind.
 
 ## Multi-machine access: single writer, unlimited concurrent readers
 

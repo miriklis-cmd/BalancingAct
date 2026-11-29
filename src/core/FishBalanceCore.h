@@ -1830,7 +1830,7 @@ inline FinalizeOutcome CoordinateFinalizeDay(const FinalizePersistencePorts& por
             out.dirtyAfter = true; // the open file no longer matches what was just finalized
             out.message = L"Finalized as " + isoDate + L". The permanent history record was saved "
                           L"successfully, but the open file could not be re-saved to match it: " +
-                          namedErr + L"\nUse File > Save to retry before closing the app.";
+                          namedErr + L".\nUse File > Save to retry before closing the app.";
             return out;
         }
     }
@@ -2165,6 +2165,33 @@ inline std::wstring GreetingForHour(int hour) {
 inline int ClampDateStyle(int v) { return (v >= 0 && v <= 2) ? v : 0; }
 // v0.23.0: list text size in percent. Only 100 / 125 / 150 are offered; anything else is treated as 100.
 inline int ClampTextPercent(int v) { return (v == 125 || v == 150) ? v : 100; }
+
+// B4 (v0.25.0): what the WinUI app does with the sheet it recovers from autosave.fbd at start-up (setting STARTUPMODE).
+// 0 = always resume it, 1 = resume it, but ask first when its entries are from an earlier day (the default),
+// 2 = always start blank (the old sheet is kept in backups\ first, so Restore from Backup brings it back).
+inline int ClampStartupMode(int v) { return (v == 0 || v == 2) ? v : 1; }
+enum class StartupAction { Resume, Ask, Blank };
+// The newest entry date (ISO YYYY-MM-DD; empty when no entry has a date).
+inline std::wstring NewestEntryDate(const std::vector<Entry>& entries) {
+    std::wstring newest;
+    for (const Entry& e : entries)
+        if (!e.date.empty() && e.date > newest) newest = e.date;
+    return newest;
+}
+// True when the sheet has dated entries and the newest one is before today (todayIso is ISO, so a string compare is a date compare).
+inline bool SheetIsFromEarlierDay(const std::vector<Entry>& entries, const std::wstring& todayIso) {
+    const std::wstring newest = NewestEntryDate(entries);
+    return !newest.empty() && newest < todayIso;
+}
+// hasContent = the recovered sheet has anything in it (entries, Debtor/Cash, a half-typed row); an empty one is simply resumed.
+inline StartupAction DecideStartupAction(int mode, bool hasContent, bool fromEarlierDay) {
+    if (!hasContent) return StartupAction::Resume;
+    switch (ClampStartupMode(mode)) {
+        case 0: return StartupAction::Resume;
+        case 2: return StartupAction::Blank;
+        default: return fromEarlierDay ? StartupAction::Ask : StartupAction::Resume;
+    }
+}
 // v0.23.0: print defaults. Orientation 0 = printer default, 1 = portrait, 2 = landscape. Paper 0 = printer default, 1 = A4, 2 = A3.
 inline int ClampPrintOrientation(int v) { return (v >= 0 && v <= 2) ? v : 0; }
 inline int ClampPrintPaper(int v) { return (v >= 0 && v <= 2) ? v : 0; }

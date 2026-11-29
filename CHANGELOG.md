@@ -21,6 +21,16 @@ for prime time (released).
 - WinUI prototype (not part of the Win32 build): step 5c compacts the Data Entry grid; field labels became placeholders + tooltips; opening a file no longer reports "unsaved changes" (Debtor/Cash TextChanged arrives after the loading guard is cleared; now compared against the loaded/saved text); step 6a adds the Breakdown tab with a drill-down dialog; step 6b adds the By Species tab.
 - (nothing queued yet — see ROADMAP.md for what's planned next)
 
+## [0.25.1] - 2026-11-28
+- **Fix (WinUI):** typing in the new summary Filter boxes made the caret jump to the start of the box. WinUI raises TextChanged late, so the boxes we copied the text into echoed an older value back into the box being typed in. A box whose text already equals the shared filter is now ignored.
+
+## [0.25.0] - 2026-11-28
+- **B3 (WinUI):** a Filter box on Total Overview, Breakdown and By Species. One shared filter (typing in one copies to the other two, same as Win32 since 0.19.0); matches supplier or species, case-insensitive. Totals say "GRAND TOTAL (filtered)" while it is on. Books table, print, email and CSV stay unfiltered. The entries tab keeps its own filter. New sheet / File > New clears it.
+- **Fix (both apps):** with a filter on, double-clicking a Breakdown row could list the wrong row's entries (the row map and the drill-down used the unfiltered entries). Both now use the filtered entries (`main.cpp`, `DrillDownWindow.cpp`, WinUI `ShowDrillDown`).
+- **B4 (WinUI):** new setting `STARTUPMODE` (Settings > Data and about > "When the app starts"): 0 carry on with the last sheet, 1 (default) carry on but ask first if the newest entry date is before today, 2 always start blank. Blank copies the old sheet to `backups\backup_..._previous-sheet.fbd` first (File > Restore from Backup); if that copy fails the sheet is resumed instead. A sheet with nothing in it just resumes. Win32 does not use the setting yet.
+- Core: `ClampStartupMode`, `NewestEntryDate`, `SheetIsFromEarlierDay`, `DecideStartupAction` (3 unit tests; 356 pass).
+- Docs: ROADMAP "Where we are" brought up to date, A8 marked done; NETWORK_ARCHITECTURE and Bucket C item 6 now follow the PostgreSQL decision (2026-11-04); history clean-up recorded as done 2026-11-27.
+
 ## [0.24.16] - 2026-11-28
 
 - Docs only. Testing.md: Finalize with a read-only open file confirmed in BOTH apps (my 0.24.15 note that WinUI had no such warning was wrong: WinUI uses the same core finalize logic), backup-snapshot warning and the portable copy confirmed; 9 checks remain.

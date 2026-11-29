@@ -391,7 +391,7 @@ sheet) was re-saved without the `FINALIZED=` line, so reopening it showed it unl
 **What**: a file-picker failure looked like "nothing happens" (0.10.15), the picker could open in the wrong folder
 (0.10.16), and a sheet saved inside the project folder was committed to the repository (0.10.17).
 **Fix**: picker errors are reported; Restore uses `IFileOpenDialog` + `SetFolder`; `*.fbd` is git-ignored.
-**Still open until the history is rewritten (found 2026-11-25):** the repository IS public and the file
+**DONE 2026-11-27 (history rewritten and force-pushed).** Found 2026-11-25: the repository IS public and the file
 `15-10-26.fbd` (real supplier names, weights and prices) is still reachable in its history (added in 7dd64ad, deleted in
 48471aa). See "Git history cleanup" in DevelopmentWorkflow.md. Treat the contents as already public: removing it stops
 further spread but cannot recall copies already taken.

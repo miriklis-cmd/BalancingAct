@@ -18,6 +18,7 @@ struct UserSettings {
     int outlierSensitivity = 1;                    // OUTLIERSENS 0 relaxed, 1 normal, 2 strict
     int dateStyle = 0;                             // DATESTYLE 0 long, 1 short month, 2 dd/mm/yyyy
     int textPercent = 100;                         // TEXTSIZE 100 / 125 / 150
+    int startupMode = 1;                           // STARTUPMODE 0 resume, 1 ask if the sheet is from an earlier day, 2 start blank (WinUI only so far)
     std::wstring printer;                          // PRINTER (blank = Windows default)
     int printOrientation = 0;                      // PRINTORIENT 0 printer default, 1 portrait, 2 landscape
     int printPaper = 0;                            // PRINTPAPER 0 printer default, 1 A4, 2 A3
@@ -42,6 +43,7 @@ inline UserSettings LoadUserSettings(const std::wstring& dir) {
     s.outlierSensitivity = ClampOutlierSensitivity(num(L"OUTLIERSENS", 1));
     s.dateStyle = ClampDateStyle(num(L"DATESTYLE", 0));
     s.textPercent = ClampTextPercent(num(L"TEXTSIZE", 100));
+    s.startupMode = ClampStartupMode(num(L"STARTUPMODE", 1));
     s.printer = ReadSetting(dir, L"PRINTER");
     s.printOrientation = ClampPrintOrientation(num(L"PRINTORIENT", 0));
     s.printPaper = ClampPrintPaper(num(L"PRINTPAPER", 0));
@@ -62,6 +64,7 @@ inline void SaveUserSettings(const std::wstring& dir, const UserSettings& s) {
     WriteSetting(dir, L"OUTLIERSENS", std::to_wstring(ClampOutlierSensitivity(s.outlierSensitivity)));
     WriteSetting(dir, L"DATESTYLE", std::to_wstring(ClampDateStyle(s.dateStyle)));
     WriteSetting(dir, L"TEXTSIZE", std::to_wstring(ClampTextPercent(s.textPercent)));
+    WriteSetting(dir, L"STARTUPMODE", std::to_wstring(ClampStartupMode(s.startupMode)));
     WriteSetting(dir, L"PRINTER", s.printer);
     WriteSetting(dir, L"PRINTORIENT", std::to_wstring(ClampPrintOrientation(s.printOrientation)));
     WriteSetting(dir, L"PRINTPAPER", std::to_wstring(ClampPrintPaper(s.printPaper)));
