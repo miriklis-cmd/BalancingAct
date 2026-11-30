@@ -2192,6 +2192,51 @@ inline StartupAction DecideStartupAction(int mode, bool hasContent, bool fromEar
         default: return fromEarlierDay ? StartupAction::Ask : StartupAction::Resume;
     }
 }
+// ---- v0.25.10 (D6 / D5): the decisions inside the WinUI start-up and recovery code, as plain tested functions ----------
+// True when a loaded sheet has anything in it (entries, Debtor/Cash, or a half-typed row). An empty autosave is not "recovered".
+inline bool SheetHasContent(const FbdLoadResult& f) {
+    return !f.entries.empty() || !f.debtor.empty() || !f.cash.empty() ||
+           !f.draftSupplier.empty() || !f.draftSpecies.empty() || !f.draftKgs.empty() || !f.draftPrice.empty();
+}
+// A sheet recovered from autosave counts as unsaved unless it is linked to a named file AND the app was closed cleanly.
+inline bool RecoveredSheetIsDirty(bool linkedToNamedFile, bool dirtyAtExit) { return !linkedToNamedFile || dirtyAtExit; }
+inline std::wstring RecoveredStatusNote(size_t entryCount, bool linkedToNamedFile) {
+    return L"Recovered your last session from autosave - " + std::to_wstring(entryCount) + L" entries" +
+           (linkedToNamedFile ? L"" : L" (not linked to a file: use File > Save As to keep it)");
+}
+// The status-bar line after a sheet is put on screen. finalizedDisplayDate is already formatted (empty = not finalized).
+inline std::wstring OpenedStatusMessage(const std::wstring& statusNote, size_t entryCount,
+                                        const std::wstring& finalizedDisplayDate, int skippedLines) {
+    std::wstring msg = statusNote.empty() ? (L"Opened - " + std::to_wstring(entryCount) + L" entries") : statusNote;
+    if (!finalizedDisplayDate.empty()) msg += L" - FINALIZED " + finalizedDisplayDate + L", locked";
+    if (skippedLines > 0) msg += L" (" + std::to_wstring(skippedLines) + L" unreadable lines skipped)";
+    return msg;
+}
+// Showing a recovered Supplier / Species draft in an editable drop-down: an unfocused editable ComboBox shows its SELECTED
+// ITEM, not its text, so the draft has to be selected in the list (added first when it is a new name).
+enum class DraftComboAction { None, SelectExisting, AddAndSelect };
+struct DraftComboChoice { DraftComboAction action = DraftComboAction::None; size_t index = 0; };
+inline std::wstring LowerForMatch(std::wstring v) {
+    for (wchar_t& ch : v) ch = static_cast<wchar_t>(std::towlower(static_cast<wint_t>(ch)));
+    return v;
+}
+// Never over an existing selection (the user, or an earlier restore, already chose); empty draft = nothing to show.
+inline DraftComboChoice ChooseDraftComboItem(const std::vector<std::wstring>& items, const std::wstring& want, int selectedIndex) {
+    DraftComboChoice c;
+    if (want.empty() || selectedIndex >= 0) return c;
+    const std::wstring wl = LowerForMatch(want);
+    for (size_t i = 0; i < items.size(); ++i)
+        if (LowerForMatch(items[i]) == wl) { c.action = DraftComboAction::SelectExisting; c.index = i; return c; }
+    c.action = DraftComboAction::AddAndSelect;
+    c.index = items.size();
+    return c;
+}
+// The delayed re-apply (0.3 s and 1.5 s after load): only while the box is still empty / nothing selected, and never over
+// text the user has typed since (typed text must be empty or already the draft).
+inline bool ShouldReapplyDraftToBox(bool textEmpty, int selectedIndex, const std::wstring& typedText, const std::wstring& wantedDraft) {
+    return (textEmpty || selectedIndex < 0) && (typedText.empty() || typedText == wantedDraft);
+}
+
 // v0.23.0: print defaults. Orientation 0 = printer default, 1 = portrait, 2 = landscape. Paper 0 = printer default, 1 = A4, 2 = A3.
 inline int ClampPrintOrientation(int v) { return (v >= 0 && v <= 2) ? v : 0; }
 inline int ClampPrintPaper(int v) { return (v >= 0 && v <= 2) ? v : 0; }

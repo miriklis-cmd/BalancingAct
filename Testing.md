@@ -5,7 +5,7 @@ person on a real machine can confirm and nobody has yet. **Reference checklist**
 targeted change. The older per-version checklists (v0.9 to v0.24.3) were removed on 2026-11-25: every feature in them has
 been through the Regression pass and daily use, or is covered by the automated tests, or was replaced by a later version.
 
-Automated tests: `run_tests.bat` (project root) runs 356 portable test cases (`tests/`, doctest) plus the Windows
+Automated tests: `run_tests.bat` (project root) runs 361 portable test cases (`tests/`, doctest) plus the Windows
 integration suite (`tests/win32_integration/`: real file I/O, injected save failures, headless startup). Run it after any
 change. Neither suite can see what is on screen, so the manual checks below remain.
 
@@ -49,10 +49,32 @@ Jack, 2026-11-29: v0.25.1 built and tested, "working" (typing in the Filter boxe
 
 ## D6 split checks (v0.25.7, Settings dialog moved to its own file)
 
-- [ ] U: Build WinUI (a build error here means the move broke something: send me the first error). Tools > Settings opens with 4 tabs (Email, Backups & flags, Display & printing, Data & about).
-- [ ] U: Change the list text size to Large, press OK: the tables grow at once. Set it back to Normal.
-- [ ] U: Change something on each tab (for example the email subject, backup minutes, date format, "When the app starts"), OK, reopen Settings: every change is still there. Cancel discards changes.
-- [ ] U: Run the UI tests again (`dotnet test` in `tests\ui_automation`): 4 pass.
+All 4 confirmed working by Jack, 2026-11-29.
+
+- [x] U: Build WinUI (a build error here means the move broke something: send me the first error). Tools > Settings opens with 4 tabs (Email, Backups & flags, Display & printing, Data & about).
+- [x] U: Change the list text size to Large, press OK: the tables grow at once. Set it back to Normal.
+- [x] U: Change something on each tab (for example the email subject, backup minutes, date format, "When the app starts"), OK, reopen Settings: every change is still there. Cancel discards changes.
+- [x] U: Run the UI tests again (`dotnet test` in `tests\ui_automation`): 4 pass.
+
+## D6 step 2 checks (v0.25.9, autosave / recovery code moved to its own file)
+
+Jack, 2026-11-29: build OK, hard-kill recovery, half-typed row, named file, and start-up question all working. `dotnet test` 4/4 pass (Jack, 2026-11-29).
+
+- [x] U: Build WinUI (a build error means the move broke something: send me the first error).
+- [x] U: Add 2 entries, wait 3 seconds, hard-kill the app (`taskkill /F /IM FishBalanceWinUI.exe`), start it again: the sheet comes back and the status bar says it recovered from autosave.
+- [x] U: Type half a row (Supplier, Species, Kgs, Price but do NOT press Add), wait 3 seconds, hard-kill, start again: all four boxes are filled in again.
+- [x] U: Save As a named file, add an entry, close normally, start again: the named file is open with the entry (no "not linked" note).
+- [x] U: Settings > "When the app starts" > ask if earlier day, with a sheet dated yesterday: the question appears at start-up (this code moved).
+- [x] U: Run `dotnet test` in `tests\ui_automation`: 4 pass.
+
+## 0.25.10 checks (recovery decisions moved into tested functions; behaviour must be identical)
+
+All 4 confirmed working by Jack, 2026-11-30.
+
+- [x] U: Build WinUI. Run `dotnet test` in `tests\ui_automation`: 4 pass.
+- [x] U: Add 2 entries and type half a row (Supplier, Species, Kgs, Price, no Add), wait 3 seconds, hard-kill (`taskkill /F /IM FishBalanceWinUI.exe`), start again: entries back, all four half-row boxes filled, Supplier and Species VISIBLE without clicking in them.
+- [x] U: Do the same with a Supplier name that is NOT in your names list (a brand new one): it still shows after restart.
+- [x] U: File > Open a saved sheet: status bar says "Opened - N entries"; open a finalized one: it says FINALIZED and the date.
 
 ## Still to check (only Jack can do these)
 

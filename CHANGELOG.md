@@ -21,6 +21,12 @@ for prime time (released).
 - WinUI prototype (not part of the Win32 build): step 5c compacts the Data Entry grid; field labels became placeholders + tooltips; opening a file no longer reports "unsaved changes" (Debtor/Cash TextChanged arrives after the loading guard is cleared; now compared against the loaded/saved text); step 6a adds the Breakdown tab with a drill-down dialog; step 6b adds the By Species tab.
 - (nothing queued yet — see ROADMAP.md for what's planned next)
 
+## [0.25.10] - 2026-11-29
+- **D6 step 3 / D5 (tests for the recovery code, no behaviour change):** the decisions inside the WinUI start-up and recovery code are now plain functions in `FishBalanceCore.h` with unit tests (5 new test cases, 361 pass): `SheetHasContent`, `RecoveredSheetIsDirty`, `RecoveredStatusNote`, `OpenedStatusMessage`, `ChooseDraftComboItem` (the "unfocused combo looks blank" rule behind the 0.24.11 - 0.24.13 bugs) and `ShouldReapplyDraftToBox` (the delayed re-apply). `Forms/AutosaveRecovery.cpp` and `ShowDraftInCombo` now call them.
+
+## [0.25.9] - 2026-11-29
+- **D6 step 2 (WinUI code split, no behaviour change):** `ApplyParsedFile` (puts a loaded sheet on screen, including the half-typed row), `RecoverFromAutosave` (start-up recovery and the B4 start-up question), `ScheduleAutosave`, `AutosaveNow`, `ShutdownAutosave` and `GatherSaveState` moved out of `MainWindow.xaml.cpp` into `winui/FishBalanceWinUI/Forms/AutosaveRecovery.cpp` (about 325 lines). `MainWindow.xaml.cpp` `#include`s it inside its `implementation` namespace block, at the place the code used to be, so nothing it used becomes invisible. Not a project item to compile (listed as `None`).
+
 ## [0.25.8] - 2026-11-29
 - **Repo hygiene:** the 0.25.6 push committed the UI test project's `bin/` and `obj/` build output (about 190 files, 3 MB) and `ui_dump.txt`, plus a stray copy of `FilterBoxTests.cs` under `winui/tests/`. `.gitignore` now ignores `bin/`, `obj/` and `ui_dump.txt`, and `push_update.ps1` blocks them. Clean-up commands are in the delivery message. `ui_dump.txt` lists on-screen text and may contain real supplier names: checked/purged per DevelopmentWorkflow "Git history cleanup".
 

@@ -307,3 +307,53 @@ TEST_SUITE("B4 start-up behaviour (v0.25.0)") {
         CHECK(DecideStartupAction(2, false, true) == StartupAction::Resume); // nothing to hide
     }
 }
+
+TEST_SUITE("WinUI recovery decisions (v0.25.10, D6 step 3)") {
+    TEST_CASE("SheetHasContent: any one field is enough, nothing is not") {
+        FbdLoadResult f;
+        CHECK_FALSE(SheetHasContent(f));
+        { FbdLoadResult g; g.entries.push_back(Entry{}); CHECK(SheetHasContent(g)); }
+        { FbdLoadResult g; g.debtor = L"100"; CHECK(SheetHasContent(g)); }
+        { FbdLoadResult g; g.cash = L"5"; CHECK(SheetHasContent(g)); }
+        { FbdLoadResult g; g.draftSupplier = L"Acme"; CHECK(SheetHasContent(g)); }
+        { FbdLoadResult g; g.draftSpecies = L"Bream"; CHECK(SheetHasContent(g)); }
+        { FbdLoadResult g; g.draftKgs = L"12"; CHECK(SheetHasContent(g)); }
+        { FbdLoadResult g; g.draftPrice = L"9.5"; CHECK(SheetHasContent(g)); }
+        { FbdLoadResult g; g.draftNotes = L"only a note"; CHECK_FALSE(SheetHasContent(g)); } // notes alone do not count (as before the move)
+    }
+    TEST_CASE("RecoveredSheetIsDirty") {
+        CHECK(RecoveredSheetIsDirty(false, false));
+        CHECK(RecoveredSheetIsDirty(false, true));
+        CHECK(RecoveredSheetIsDirty(true, true));
+        CHECK_FALSE(RecoveredSheetIsDirty(true, false));
+    }
+    TEST_CASE("status texts") {
+        CHECK(RecoveredStatusNote(3, true) == L"Recovered your last session from autosave - 3 entries");
+        CHECK(RecoveredStatusNote(0, false) == L"Recovered your last session from autosave - 0 entries (not linked to a file: use File > Save As to keep it)");
+        CHECK(OpenedStatusMessage(L"", 5, L"", 0) == L"Opened - 5 entries");
+        CHECK(OpenedStatusMessage(L"Custom", 5, L"", 0) == L"Custom");
+        CHECK(OpenedStatusMessage(L"", 2, L"28/11/2026", 0) == L"Opened - 2 entries - FINALIZED 28/11/2026, locked");
+        CHECK(OpenedStatusMessage(L"", 2, L"", 3) == L"Opened - 2 entries (3 unreadable lines skipped)");
+    }
+    TEST_CASE("ChooseDraftComboItem: the unfocused-combo-looks-blank bug (0.24.11 - 0.24.13)") {
+        const std::vector<std::wstring> items{ L"Acme", L"Bluefin", L"Crab Co" };
+        auto c = ChooseDraftComboItem(items, L"bluefin", -1);          // case-insensitive match selects the listed name
+        CHECK(c.action == DraftComboAction::SelectExisting);
+        CHECK(c.index == 1);
+        c = ChooseDraftComboItem(items, L"New Supplier", -1);           // unknown name is added at the end and selected
+        CHECK(c.action == DraftComboAction::AddAndSelect);
+        CHECK(c.index == 3);
+        CHECK(ChooseDraftComboItem(items, L"Acme", 2).action == DraftComboAction::None);  // something already selected: leave it
+        CHECK(ChooseDraftComboItem(items, L"", -1).action == DraftComboAction::None);     // empty draft: nothing to show
+        c = ChooseDraftComboItem({}, L"First", -1);                      // empty list
+        CHECK(c.action == DraftComboAction::AddAndSelect);
+        CHECK(c.index == 0);
+    }
+    TEST_CASE("ShouldReapplyDraftToBox: never over what the user typed since") {
+        CHECK(ShouldReapplyDraftToBox(true, -1, L"", L"Acme"));        // still empty
+        CHECK(ShouldReapplyDraftToBox(false, -1, L"Acme", L"Acme"));   // text is the draft but nothing selected
+        CHECK(ShouldReapplyDraftToBox(true, 2, L"", L"Acme"));         // empty text wins even with a selection
+        CHECK_FALSE(ShouldReapplyDraftToBox(false, -1, L"Blue", L"Acme")); // user typed something else
+        CHECK_FALSE(ShouldReapplyDraftToBox(false, 1, L"Acme", L"Acme"));  // already selected and showing
+    }
+}
