@@ -49,6 +49,9 @@ understood:
   the app (entries list, all report tabs, print output, CSV export,
   emails). This is a stated business convention — the operator doesn't
   weigh to finer precision than 0.1kg.
+- **Weight (Kg) is also RECORDED to one decimal place (Jack, 2026-12-01, v0.25.15).** Entry refuses a Kgs total
+  with more than one decimal place, and a `.fbd` file with such a row is rejected whole and reported (line number),
+  like any other invalid value. The rule applies to the evaluated total, so `24.5+24.5` and `8*30` are fine.
 - **Money is always displayed to 2 decimal places** (cents), everywhere,
   with no exceptions. This includes the CSV export, where money is written
   as a plain number without a `$` prefix (so Excel can sum it directly) —
