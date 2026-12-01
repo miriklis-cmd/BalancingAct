@@ -12,7 +12,7 @@ The single record type the whole app is built around (defined in
 |------------|---------------|-----------------------------------------------------|
 | `supplier` | `std::wstring`| Free text; cannot contain `\|`                      |
 | `product`  | `std::wstring`| The species; cannot contain `\|`                    |
-| `kgs`      | `double`      | Displayed to 1 decimal place everywhere. Always the evaluated total, even when Kgs was typed as a sum |
+| `kgs`      | `double`      | Displayed to 1 decimal place everywhere, and since v0.25.15 must BE a whole number of tenths (a file row with more decimals is rejected). Always the evaluated total, even when Kgs was typed as a sum |
 | `kgsExpr`  | `std::wstring`| v0.11.0: the Kgs text as typed when it was a sum such as `24+24+24`; empty for a plain number. Only used to show the sum again when the entry is edited - totals and reports never read it |
 | `book`     | `std::wstring`| v0.12.0: optional book label such as `Cash1` / `Book2` (1-30 chars, no `\|`); empty = not in a book. Never affects any total |
 | `bookType` | `wchar_t`     | v0.12.0: `D` (Debtor book), `C` (Cash book) or none                                  |

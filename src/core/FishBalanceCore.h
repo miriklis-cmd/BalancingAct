@@ -249,12 +249,25 @@ struct NumericValidationResult {
     std::wstring error; // meaningful only when ok == false; safe to show the user as-is
 };
 
+// v0.25.15 (Jack, 2026-12-01): weights are recorded to ONE decimal place (0.1 kg). True when `kgs` is a whole number of
+// tenths. The tolerance only absorbs floating-point dust, e.g. the sum 0.1+0.2 evaluates to 0.30000000000000004; a value
+// such as 13.85 is NOT accepted. Applied to the evaluated total, so 8*30 or 24.5+24.5 are fine as long as the total is.
+inline bool IsOneDecimalKg(double kgs) {
+    if (!std::isfinite(kgs)) return false;
+    const double tenths = kgs * 10.0;
+    return std::fabs(tenths - std::round(tenths)) < 1e-6;
+}
+
 inline NumericValidationResult ValidateWeightKg(double kgs) {
     NumericValidationResult r;
     if (!std::isfinite(kgs)) { r.error = L"Kgs must be a finite number."; return r; }
     if (kgs < 0) { r.error = L"Kgs can't be negative."; return r; }
     if (kgs > kMaxWeightKg) {
         r.error = L"Kgs is larger than the maximum allowed (" + FormatKg(kMaxWeightKg) + L" kg).";
+        return r;
+    }
+    if (!IsOneDecimalKg(kgs)) {
+        r.error = L"Kgs can have only one decimal place (to the nearest 0.1 kg).";
         return r;
     }
     r.ok = true;
@@ -1519,7 +1532,7 @@ inline FbdLoadResult ParseFbdContent(const std::wstring& all) {
                 // A Kgs/Price value that isn't a valid finite number within
                 // the supported range - same "can't be safely reconstructed"
                 // reasoning.
-                return reject(FbdErrorCode::InvalidNumericField, lineNo, L"row has an invalid, negative, or out-of-range Kgs/Price value");
+                return reject(FbdErrorCode::InvalidNumericField, lineNo, L"row has an invalid, negative, or out-of-range Kgs/Price value, or a Kgs value with more than one decimal place");
             }
 
             Entry e;

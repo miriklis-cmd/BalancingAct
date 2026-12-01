@@ -88,12 +88,17 @@ All 5 confirmed working by Jack, 2026-12-01.
 
 ## 0.25.12 / 0.25.13 checks (Win32 Breakdown cell borders; Esc clears a Filter box; 0.25.13 fixes the 0.25.12 build error)
 
-- [ ] W: Build Win32. Breakdown tab: the list now has vertical and horizontal cell borders like the other four lists, AND the supplier name with the line under it is still there. (If you do not like the borders, say so and I remove them.)
-- [ ] W: Breakdown borders at Large / Extra large text size and after scrolling: lines stay lined up with the columns and rows.
-- [ ] W: Click in the Filter box on any tab, type something, press Esc: the box empties and the list returns to everything. The other tabs' filter boxes empty too.
-- [ ] W: Esc with the cursor NOT in a Filter box does nothing (no beep, nothing closes).
+- [x] W: Build Win32. Breakdown tab: the list now has vertical and horizontal cell borders like the other four lists, AND the supplier name with the line under it is still there. (If you do not like the borders, say so and I remove them.) (Jack OK, 2026-12-01)
+- [x] W: Breakdown borders at Large / Extra large text size and after scrolling: lines stay lined up with the columns and rows. (Jack OK, 2026-12-01)
+- [x] W: Click in the Filter box on any tab, type something, press Esc: the box empties and the list returns to everything. The other tabs' filter boxes empty too. (Jack OK, 2026-12-01)
+- [x] W: Esc with the cursor NOT in a Filter box does nothing (no beep, nothing closes). (Jack OK, 2026-12-01)
 - [ ] U: Build WinUI. Same Esc test in all four WinUI Filter boxes (Data Entry list, Total Overview, Breakdown, By Species): Esc clears it.
 - [ ] U: Run `dotnet test` in `tests\ui_automation`: 4 pass.
+
+## B2 check (WinUI crash recovery keeps the named file)
+
+- [ ] U: Open a named `.fbd` file in WinUI (File > Open or Recent Files) and add an entry. Kill the app: `taskkill /F /IM FishBalanceWinUI.exe`. Start it again and accept recovery. The title shows the same file name, and File > Save writes to that file without asking for Save As. Reopen the file to confirm the new entry is in it. (If this passes, ROADMAP B2 is marked done.)
+- [ ] U: Same again, but start from a new unsaved sheet (File > New, add an entry, kill the app). After recovery, Save asks for Save As (an unsaved sheet must never overwrite a named file).
 
 ## Still to check (only Jack can do these)
 
@@ -182,8 +187,18 @@ Everything in this section passed in the Regression pass and in daily use. Use i
 
 ## 0.25.14 checks (Breakdown printout cell borders)
 
-- [ ] W: Print Preview (File > Print Preview): the Breakdown report has light grey vertical lines between the 5 columns and a line under every row, the heading row and the GRAND TOTAL row. Text sits inside the cells, nothing is cut by a line.
-- [ ] W: Print to PDF (Microsoft Print to PDF) and read the PDF: same borders, lines meet at the corners, black heading line and GRAND TOTAL line still show.
-- [ ] W: A report longer than one page: borders continue on page 2+, with the column heading and borders at the top of each page.
-- [ ] W: A real printer, if you can: the grey lines are visible but not heavy. If too faint, tell me and I will darken them.
+- [x] W: Print Preview (File > Print Preview): the Breakdown report has light grey vertical lines between the 5 columns and a line under every row, the heading row and the GRAND TOTAL row. Text sits inside the cells, nothing is cut by a line. (Jack OK, Win32, 2026-12-01)
+- [x] W: Print to PDF (Microsoft Print to PDF) and read the PDF: same borders, lines meet at the corners, black heading line and GRAND TOTAL line still show. (Jack OK, Win32, 2026-12-01)
+- [x] W: A report longer than one page: borders continue on page 2+, with the column heading and borders at the top of each page. (Jack OK, Win32, 2026-12-01)
+- [x] W: A real printer, if you can: the grey lines are visible but not heavy. If too faint, tell me and I will darken them. (Jack OK, Win32, 2026-12-01)
 - [ ] N: WinUI Print (and Copies=2): same borders as Win32.
+
+## 0.25.15 checks (Kgs is one decimal place; run the scan FIRST)
+
+- [ ] W+U: BEFORE installing, run `powershell -ExecutionPolicy Bypass -File tools\check_kgs_decimals.ps1` (read-only). Expect "Rows with more than one decimal place: 0". If it lists anything, send me the output (it shows file names, line numbers and the Kgs value only) and do not install yet.
+- [ ] W: Add Entry with Kgs `13.85`: refused with "Kgs can have only one decimal place (to the nearest 0.1 kg)", nothing added.
+- [ ] W: Kgs `13.8` is accepted; `24.5+24.5` accepted; `8*30` accepted; `0.25*3` (= 0.75) refused; `0.1+0.2` accepted (shows 0.3).
+- [ ] W: Edit an existing entry and change Kgs to `5.55`: refused; to `5.5`: accepted.
+- [ ] W: A file you edit by hand in Notepad so one row says `5.5500` instead of `5.5000`: File > Open refuses it and names the line; your current sheet is untouched. Put it back to `5.5000` and it opens.
+- [ ] U: the same three entry checks (13.85 refused, 13.8 accepted, 24.5+24.5 accepted) in WinUI.
+- [ ] U: crash-recovery still works with a normal sheet (kill the app with `taskkill /F /IM FishBalanceWinUI.exe`, restart, accept recovery).

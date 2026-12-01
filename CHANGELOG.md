@@ -21,6 +21,20 @@ for prime time (released).
 - WinUI prototype (not part of the Win32 build): step 5c compacts the Data Entry grid; field labels became placeholders + tooltips; opening a file no longer reports "unsaved changes" (Debtor/Cash TextChanged arrives after the loading guard is cleared; now compared against the loaded/saved text); step 6a adds the Breakdown tab with a drill-down dialog; step 6b adds the By Species tab.
 - (nothing queued yet — see ROADMAP.md for what's planned next)
 
+## [Unreleased] - 2026-12-01 (documentation and tooling only; no application change)
+
+### Documentation
+- `ROADMAP.md`: Price Guide questions and audit findings; **Sales History tab** layout agreed from a mock-up (species and supplier filters, supplier comparison, today versus history on By Species); proposed per-entry line type (Sale / Handling fee / Distributed ($0)) with a Finalize review of holder-supplier rows; per-name "mixed or combined lot" flag in Manage Names (left out of price figures, kept in kg and gross sales). Line type approved by Jack for a later app version (before production). Design only.
+- `POSTGRES_INTEGRATION_PROPOSAL.md` revision 3d adds section 13 (Sales History requirements, design only; frozen architecture unchanged) on top of revision 3c: Finalize business rule recorded as established (one complete authoritative finalized day, one PC finalizes a given day, corrections = Unfinalize, edit, Re-finalize); verified current Unfinalize / re-Finalize file handling from the source (no prior version kept; atomic replace; Unfinalize leaves the history file); original-file archive (`originals\`) and `manifest.csv` distinguishing identical, equivalent and conflicting originals; permission tests reclassified (I, N, W, M; T16 contacts the live endpoint); single-writer wording corrected (connection limit is resource protection only); setup/restore commands classified by readiness and location; Stage 0 inventory prepared. Nothing implemented or run.
+
+### Tooling
+- New `tools\stage0_scan_fbd.ps1`: read-only scan of `.fbd` files (counts, date and kgs/price statistics, hashes; prints no supplier, species, note or per-row price). Not yet run or tested on Windows.
+
+## [0.25.15] - 2026-12-01
+- **Kgs is one decimal place, enforced (Jack's rule, both apps).** `ValidateWeightKg` (shared core, used by Add/Edit Entry in Win32 and WinUI and by the `.fbd` loader) now also refuses a Kgs total that is not a whole number of tenths: typing `13.85` shows "Kgs can have only one decimal place (to the nearest 0.1 kg)", and a file with such a row is rejected whole, with the line number (same as every other bad value). The check is on the evaluated total, so `24.5+24.5` and `8*30` are fine and floating-point dust (`0.1+0.2`) is tolerated. Trailing zeros in files (`13.8000`) are fine and the file format is unchanged. **Before installing, run `tools\check_kgs_decimals.ps1` (read-only) to list any existing file with extra decimals.** 6 new tests (370 total).
+- `tools/check_kgs_decimals.ps1`: read-only scan of `C:\BalancingAct\data` (autosave, history, backups, named files) that lists every row whose Kgs has more than one decimal place. Nothing is written or changed.
+- `POSTGRES_INTEGRATION_PROPOSAL.md`: kgs is `NUMERIC(9,1)`; "reject and report" is now the ingest rule too; price precision still open.
+
 ## [0.25.14] - 2026-12-01
 - **Print / PDF / Print Preview (both apps):** the Breakdown report now has light grey cell borders: vertical lines between the five columns and a line under every row, including the column heading row and the GRAND TOTAL row. The black heading and GRAND TOTAL lines and the grey line between suppliers are unchanged. Both apps use the same report renderer (`ReportRender.cpp`), so one change covers Print, PDF and Preview. Colour is one value (`RGB(200,200,200)`) if it prints too faintly.
 
@@ -2462,7 +2476,7 @@ mockup instead of guessed at.
     parsing, backward compat with 4/6-field rows, a 5-field rejection
     case) and `tests/test_aggregation.cpp` (the IQR math, hand-checked
     for both even and odd baseline counts, plus Jack's own $5-$10/$25
-    Blue Grenadier example). **Run the doctest suite before testing
+    Species X example). **Run the doctest suite before testing
     this build.**
   - `DATA_FORMATS.md` updated for the new field and row format.
 

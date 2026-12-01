@@ -1,6 +1,7 @@
 #include "doctest_setup.h"
 #include "doctest.h"
 #include "../src/core/FishBalanceCore.h"
+#include <limits>
 
 // A reminder for anyone adding fixtures here: the real .fbd row format is
 // Supplier|Species|Kgs|Price|Date|Notes|Flagged (7 fields, 6 pipes),
@@ -1098,5 +1099,62 @@ TEST_SUITE("Kgs products (v0.12.4)") {
         auto r2 = ParseFbdContent(L"BEGIN\nA|B|241.0000|2.0000|2026-10-15||0|8*30\nEND\n");
         REQUIRE(r2.ok);
         CHECK(r2.entries[0].kgsExpr.empty());
+    }
+}
+
+TEST_SUITE("Kgs is one decimal place (v0.25.15)") {
+    TEST_CASE("IsOneDecimalKg accepts whole tenths and floating-point dust") {
+        CHECK(IsOneDecimalKg(0.0));
+        CHECK(IsOneDecimalKg(72.0));
+        CHECK(IsOneDecimalKg(13.8));
+        CHECK(IsOneDecimalKg(0.1 + 0.2)); // 0.30000000000000004
+        CHECK(IsOneDecimalKg(10000.0));
+        CHECK(IsOneDecimalKg(24.5 + 24.5 + 0.1));
+    }
+    TEST_CASE("IsOneDecimalKg rejects more than one decimal place") {
+        CHECK_FALSE(IsOneDecimalKg(13.85));
+        CHECK_FALSE(IsOneDecimalKg(0.05));
+        CHECK_FALSE(IsOneDecimalKg(72.04));
+        CHECK_FALSE(IsOneDecimalKg(0.25 * 3)); // 0.75
+        CHECK_FALSE(IsOneDecimalKg(std::numeric_limits<double>::quiet_NaN()));
+    }
+    TEST_CASE("ValidateWeightKg refuses a value with extra decimals and says why") {
+        CHECK(ValidateWeightKg(13.8).ok);
+        const NumericValidationResult r = ValidateWeightKg(13.85);
+        CHECK_FALSE(r.ok);
+        CHECK(r.error.find(L"one decimal place") != std::wstring::npos);
+    }
+    TEST_CASE("a typed sum or product is judged on its total") {
+        const SumParseResult a = ParseSumExprStrict(L"24.5+24.5", true);
+        REQUIRE(a.ok);
+        CHECK(ValidateWeightKg(a.value).ok);
+        const SumParseResult b = ParseSumExprStrict(L"8*30", true);
+        REQUIRE(b.ok);
+        CHECK(ValidateWeightKg(b.value).ok);
+        const SumParseResult c = ParseSumExprStrict(L"0.25*3", true); // total 0.75
+        REQUIRE(c.ok);
+        CHECK_FALSE(ValidateWeightKg(c.value).ok);
+    }
+    TEST_CASE("a file whose row has kgs with extra decimals is rejected whole, with the line number") {
+        const std::wstring content =
+            L"BEGIN\n"
+            L"Jcasement|Garfish|13.8000|17.0000|2026-08-05|\n"
+            L"Jcasement|Rock Flat|5.5500|12.0000|2026-08-05|\n"
+            L"END\n";
+        const auto r = ParseFbdContent(content);
+        CHECK_FALSE(r.ok);
+        CHECK(r.errorCode == FbdErrorCode::InvalidNumericField);
+        CHECK(r.errorLine == 3);
+        CHECK(r.errorMessage.find(L"decimal place") != std::wstring::npos);
+    }
+    TEST_CASE("the same file with kgs to one decimal place loads (trailing zeros are fine)") {
+        const std::wstring content =
+            L"BEGIN\n"
+            L"Jcasement|Garfish|13.8000|17.0000|2026-08-05|\n"
+            L"Jcasement|Rock Flat|5.5000|12.0000|2026-08-05|\n"
+            L"END\n";
+        const auto r = ParseFbdContent(content);
+        CHECK(r.ok);
+        CHECK(r.entries.size() == 2);
     }
 }
