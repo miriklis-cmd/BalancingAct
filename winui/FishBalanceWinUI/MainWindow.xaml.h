@@ -68,6 +68,7 @@ namespace winrt::FishBalanceWinUI::implementation
                                Microsoft::UI::Xaml::Controls::TextChangedEventArgs const& e);
         void Box_TextChanged(Windows::Foundation::IInspectable const& sender,
                              Microsoft::UI::Xaml::Controls::TextChangedEventArgs const& e);
+        void FilterBox_KeyDown(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e);   // v0.25.12: Esc clears a Filter box
         void SumFilter_TextChanged(Windows::Foundation::IInspectable const& sender,
                                    Microsoft::UI::Xaml::Controls::TextChangedEventArgs const& e);
         void Filter_TextChanged(Windows::Foundation::IInspectable const& sender,

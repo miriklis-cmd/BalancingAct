@@ -1995,6 +1995,31 @@ void DoEmailSuppliers() {
 // Window procedure
 // ---------------------------------------------------------------------------
 
+// v0.25.12: the Breakdown list uses the list view's GROUP view (supplier name with a line under it), and comctl32 does not
+// draw LVS_EX_GRIDLINES in group view - so the cell borders the other four lists get are drawn here, after each row is painted.
+static void DrawBreakdownCellBorders(HDC hdc, int item) {
+    RECT rcRow{};
+    if (!ListView_GetItemRect(hListBreakdown, item, &rcRow, LVIR_BOUNDS)) return;
+    const int cols = Header_GetItemCount(ListView_GetHeader(hListBreakdown));
+    if (cols < 1) return;
+    HPEN pen = CreatePen(PS_SOLID, 1, RGB(224, 224, 224)); // the light grey of the other lists' grid lines
+    HGDIOBJ oldPen = SelectObject(hdc, pen);
+    int right = rcRow.right;
+    for (int c = 1; c < cols; c++) {
+        RECT rcCell{};
+        if (!ListView_GetSubItemRect(hListBreakdown, item, c, LVIR_BOUNDS, &rcCell)) continue;
+        MoveToEx(hdc, rcCell.left - 1, rcRow.top, nullptr); // vertical line between column c-1 and c
+        LineTo(hdc, rcCell.left - 1, rcRow.bottom);
+        right = rcCell.right;                                // the last column's right edge
+    }
+    MoveToEx(hdc, right - 1, rcRow.top, nullptr);            // right edge of the last column
+    LineTo(hdc, right - 1, rcRow.bottom);
+    MoveToEx(hdc, rcRow.left, rcRow.bottom - 1, nullptr);    // line under the row
+    LineTo(hdc, right, rcRow.bottom - 1);
+    SelectObject(hdc, oldPen);
+    DeleteObject(pen);
+}
+
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_CREATE: {
@@ -2516,7 +2541,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 ListView_GetItemText(hdr->hwndFrom, (int)cd->nmcd.dwItemSpec, 0, txt, 256);
                 bool bold = wcsstr(txt, L"Total") != nullptr;
                 SelectObject(cd->nmcd.hdc, bold ? (g_listBoldFont ? g_listBoldFont : g_boldFont) : (g_listFont ? g_listFont : g_normalFont)); // v0.24.7: list text size
-                return CDRF_NEWFONT;
+                // v0.25.12: the Breakdown (group view) also wants its cell borders drawn after the row
+                return hdr->hwndFrom == hListBreakdown ? (CDRF_NEWFONT | CDRF_NOTIFYPOSTPAINT) : CDRF_NEWFONT;
+            }
+            if (cd->nmcd.dwDrawStage == CDDS_ITEMPOSTPAINT && hdr->hwndFrom == hListBreakdown) {
+                DrawBreakdownCellBorders(cd->nmcd.hdc, (int)cd->nmcd.dwItemSpec);
+                return CDRF_DODEFAULT;
             }
         }
         break;
@@ -2869,6 +2899,17 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
             bool inEntryForm = inSupplier || inProduct || focused == hEditKgs || focused == hEditPrice || focused == hEditNotes;
             if (inEntryForm && !dropdownOpen) {
                 CommitEntryForm();
+                continue;
+            }
+        }
+
+        // v0.25.12: Esc in a Filter box clears it. Handled here, before IsDialogMessage turns Esc into IDCANCEL (= 2, which is
+        // the same number as ID_FILE_OPEN, so it cannot be a WM_COMMAND case). SetWindowText fires EN_CHANGE, so the lists
+        // refresh and the three summary boxes stay in step.
+        if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE) {
+            const HWND focus = GetFocus();
+            if (focus && (focus == hEditFilter || focus == hEditSumFilter[0] || focus == hEditSumFilter[1] || focus == hEditSumFilter[2])) {
+                SetWindowTextW(focus, L"");
                 continue;
             }
         }

@@ -21,6 +21,20 @@ for prime time (released).
 - WinUI prototype (not part of the Win32 build): step 5c compacts the Data Entry grid; field labels became placeholders + tooltips; opening a file no longer reports "unsaved changes" (Debtor/Cash TextChanged arrives after the loading guard is cleared; now compared against the loaded/saved text); step 6a adds the Breakdown tab with a drill-down dialog; step 6b adds the By Species tab.
 - (nothing queued yet — see ROADMAP.md for what's planned next)
 
+## [0.25.14] - 2026-12-01
+- **Print / PDF / Print Preview (both apps):** the Breakdown report now has light grey cell borders: vertical lines between the five columns and a line under every row, including the column heading row and the GRAND TOTAL row. The black heading and GRAND TOTAL lines and the grey line between suppliers are unchanged. Both apps use the same report renderer (`ReportRender.cpp`), so one change covers Print, PDF and Preview. Colour is one value (`RGB(200,200,200)`) if it prints too faintly.
+
+## [0.25.13] - 2026-12-01
+- **Win32 build fix:** 0.25.12 failed to compile (`error C2196: case value 'ID_FILE_OPEN' already used`), because `IDCANCEL` and `ID_FILE_OPEN` are both 2. The Esc-clears-Filter code now sits in the message loop, before `IsDialogMessage`, instead of a `case IDCANCEL`. Nothing else changed.
+
+## [0.25.12] - 2026-12-01
+- **Win32:** the Breakdown list now has cell borders like the other four lists. It uses the list view's group view (supplier name with the line under it, kept as is), and comctl32 does not draw grid lines in group view, so the vertical and horizontal borders are drawn in the row's custom-draw (`DrawBreakdownCellBorders`, light grey). Easy to remove: delete that function and its two call sites.
+- **Both apps:** Esc in a Filter box clears it (Win32: the entries filter and the three summary filters, via IDCANCEL which the message loop's IsDialogMessage produces; WinUI: all four filter boxes, `FilterBox_KeyDown`).
+
+## [0.25.11] - 2026-11-30
+- **D6 step 4 (WinUI code split, no behaviour change):** the three summary tabs and their shared Filter moved out of `MainWindow.xaml.cpp` into `winui/FishBalanceWinUI/Forms/SummaryTabs.cpp` (about 320 lines): `SumFilter_TextChanged`, `RefreshOverview`, `RefreshBreakdown`, `BreakdownList_DoubleTapped`, `ShowDrillDown`, `RefreshBySpecies`. Included inside the `implementation` namespace block like `AutosaveRecovery.cpp`; listed in the project as a `None` item.
+- **D5 tests:** `SummaryFilterBoxChanged` (the rule that stops the filter echo / caret jump) and `GrandTotalLabel` ("GRAND TOTAL" / "GRAND TOTAL (filtered)") are now tested core functions used by the WinUI code. New regression test: for six different filters, every Breakdown row's drill-down, computed in the same filtered list the screen was built from, adds up to that row (the 0.25.0 / 0.25.1 drill-down mismatch). 3 new test cases, 364 pass.
+
 ## [0.25.10] - 2026-11-29
 - **D6 step 3 / D5 (tests for the recovery code, no behaviour change):** the decisions inside the WinUI start-up and recovery code are now plain functions in `FishBalanceCore.h` with unit tests (5 new test cases, 361 pass): `SheetHasContent`, `RecoveredSheetIsDirty`, `RecoveredStatusNote`, `OpenedStatusMessage`, `ChooseDraftComboItem` (the "unfocused combo looks blank" rule behind the 0.24.11 - 0.24.13 bugs) and `ShouldReapplyDraftToBox` (the delayed re-apply). `Forms/AutosaveRecovery.cpp` and `ShowDraftInCombo` now call them.
 
