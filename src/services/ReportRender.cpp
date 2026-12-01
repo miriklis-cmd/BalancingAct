@@ -158,7 +158,32 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
         }
     };
 
+    // v0.25.14: light grey cell borders. Vertical lines sit just left of each column's text (and at the right edge);
+    // gridV draws them for the band y0..y1, and a row also gets a line under it. The black header / GRAND TOTAL lines and
+    // the grey line between suppliers are drawn separately and are unchanged.
+    const int gridPad = MulDiv(4, dpiX, 96);
+    auto gridV = [&](int y0, int y1) {
+        UniquePen gp(CreatePen(PS_SOLID, 1, RGB(200, 200, 200)));
+        if (!gp || y1 <= y0) return;
+        ScopedSelect selGrid(curDC.get(), gp.get());
+        const int xs[] = { marginX - gridPad, colSpeciesX - gridPad, colPriceX - gridPad, colKgsX - gridPad, colTotalX - gridPad, rightEdge };
+        for (int x : xs) {
+            MoveToEx(curDC.get(), x, y0, nullptr);
+            LineTo(curDC.get(), x, y1);
+        }
+    };
+    auto gridH = [&](int yy) {
+        UniquePen gp(CreatePen(PS_SOLID, 1, RGB(200, 200, 200)));
+        if (!gp) return;
+        ScopedSelect selGrid(curDC.get(), gp.get());
+        MoveToEx(curDC.get(), marginX - gridPad, yy, nullptr);
+        LineTo(curDC.get(), rightEdge, yy);
+    };
+
     auto drawHeaderRow = [&]() {
+        const int headerTop = y;
+        gridH(headerTop);
+        gridV(headerTop, headerTop + lineHeight + lineHeight / 2);
         ScopedSelect selFont(curDC.get(), hFontBold.get());
         TextOutW(curDC.get(), colSupplierX, y, L"Supplier", 8);
         TextOutW(curDC.get(), colSpeciesX, y, L"Species", 7);
@@ -339,6 +364,8 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
         TextOutW(curDC.get(), colKgsX, y, kgsS.c_str(), (int)kgsS.size());
         std::wstring amtS = FormatMoney(amt);
         TextOutW(curDC.get(), colTotalX, y, amtS.c_str(), (int)amtS.size());
+        gridV(y, y + lineHeight);
+        gridH(y + lineHeight - 1);
         y += lineHeight;
     };
 
@@ -352,6 +379,7 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
             ensureSpace(lineHeight * 2 + supplierGap);
             if (failed || out.pageCapHit) break;
             if (y > contentTopY) { // v0.12.6: a hairline and a small gap between suppliers (not under the column header)
+                const int gapTop = y;
                 y += supplierGap / 2;
                 UniquePen rule(CreatePen(PS_SOLID, 1, RGB(170, 170, 170)));
                 if (rule) {
@@ -360,6 +388,7 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
                     LineTo(curDC.get(), rightEdge, y);
                 }
                 y += supplierGap - supplierGap / 2;
+                gridV(gapTop, y);
             }
             curSupplier = sg.supplier;
             needSupplierLabel = true;
@@ -384,6 +413,7 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
         if (!failed && !out.pageCapHit) {
             ensureSpace(lineHeight * 2);
             if (!failed && !out.pageCapHit) {
+                const int gtTop = y;
                 y += supplierGap / 2;
                 UniquePen pen2(CreatePen(PS_SOLID, 1, RGB(0, 0, 0)));
                 if (pen2) {
@@ -392,6 +422,7 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
                     LineTo(curDC.get(), rightEdge, y);
                 }
                 y += lineHeight / 2;
+                gridV(gtTop, y);
                 drawRow(L"GRAND TOTAL", L"", L"", grandKgs, grandAmt, true);
             }
         }

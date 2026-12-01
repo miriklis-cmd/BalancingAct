@@ -2236,6 +2236,16 @@ inline DraftComboChoice ChooseDraftComboItem(const std::vector<std::wstring>& it
 inline bool ShouldReapplyDraftToBox(bool textEmpty, int selectedIndex, const std::wstring& typedText, const std::wstring& wantedDraft) {
     return (textEmpty || selectedIndex < 0) && (typedText.empty() || typedText == wantedDraft);
 }
+// ---- v0.25.11 (D6 step 4): the summary-tab filter rules, as tested functions ----------------------------------------------
+// The Total Overview / Breakdown / By Species tabs share ONE filter (three boxes kept in step). A box whose text already
+// equals the shared filter has nothing new to say: WinUI raises TextChanged late, so without this check the boxes we copy
+// the text into echo an OLDER value back into the box being typed in (0.25.0: the caret jumped to the start of the box).
+inline bool SummaryFilterBoxChanged(const std::wstring& boxText, const std::wstring& sharedFilter) { return boxText != sharedFilter; }
+// "GRAND TOTAL", or "GRAND TOTAL (filtered)" while a filter is narrowing the report.
+inline std::wstring GrandTotalLabel(const std::wstring& rawFilter) {
+    return NormalizeFilterText(rawFilter).empty() ? L"GRAND TOTAL" : L"GRAND TOTAL (filtered)";
+}
+
 
 // v0.23.0: print defaults. Orientation 0 = printer default, 1 = portrait, 2 = landscape. Paper 0 = printer default, 1 = A4, 2 = A3.
 inline int ClampPrintOrientation(int v) { return (v >= 0 && v <= 2) ? v : 0; }

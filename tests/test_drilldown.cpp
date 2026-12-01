@@ -254,3 +254,47 @@ TEST_CASE("SortDrillDownIndices on an empty list is harmless") {
     SortDrillDownIndices(entries, none, DrillSortKey::Price, true);
     CHECK(none.empty());
 }
+
+// ---- v0.25.11: summary-tab filter rules (D6 step 4). The 0.25.0 / 0.25.1 bugs were exactly these. ----------------------------
+TEST_CASE("SummaryFilterBoxChanged: a box that already equals the shared filter is ignored (the caret-jump echo)") {
+    CHECK_FALSE(SummaryFilterBoxChanged(L"gum", L"gum"));
+    CHECK(SummaryFilterBoxChanged(L"gumm", L"gum"));
+    CHECK(SummaryFilterBoxChanged(L"", L"gum"));
+    CHECK_FALSE(SummaryFilterBoxChanged(L"", L""));
+}
+TEST_CASE("GrandTotalLabel says (filtered) only while a filter is on") {
+    CHECK(GrandTotalLabel(L"") == L"GRAND TOTAL");
+    CHECK(GrandTotalLabel(L"   ") == L"GRAND TOTAL");
+    CHECK(GrandTotalLabel(L"imlay") == L"GRAND TOTAL (filtered)");
+}
+TEST_CASE("Filtered Breakdown: every row's drill-down adds up to that row (the 0.25.0 / 0.25.1 mismatch)") {
+    const auto all = Fixture();
+    for (const wchar_t* filter : { L"", L"flat", L"imlay", L"bream", L"jenk", L"nomatch" }) {
+        const auto shown = FilterEntries(all, filter);           // what the screen was built from
+        const auto data = BuildBreakdownData(shown);
+        const auto refs = BuildBreakdownRowRefs(data);
+        size_t row = 0;
+        for (const auto& sg : data) {
+            for (const auto& pg : sg.products) {
+                for (const auto& pl : pg.prices) {
+                    const auto d = ComputeDrillDown(shown, refs[row]);   // drill down in the SAME filtered list
+                    CHECK(d.kgs == doctest::Approx(pl.kgs));
+                    CHECK(d.amt == doctest::Approx(pl.amt));
+                    for (size_t idx : d.indices) {                       // positions are positions in `shown`
+                        CHECK(shown[idx].supplier == sg.supplier);
+                        CHECK(shown[idx].product == pg.species);
+                        CHECK(shown[idx].price == pl.price);
+                    }
+                    ++row;
+                }
+                const auto st = ComputeDrillDown(shown, refs[row]);
+                CHECK(st.kgs == doctest::Approx(pg.totalKgs));
+                ++row;
+            }
+            const auto sup = ComputeDrillDown(shown, refs[row]);
+            CHECK(sup.amt == doctest::Approx(sg.totalAmt));
+            ++row;
+        }
+        CHECK(row == refs.size());
+    }
+}

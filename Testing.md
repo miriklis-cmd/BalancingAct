@@ -5,7 +5,7 @@ person on a real machine can confirm and nobody has yet. **Reference checklist**
 targeted change. The older per-version checklists (v0.9 to v0.24.3) were removed on 2026-11-25: every feature in them has
 been through the Regression pass and daily use, or is covered by the automated tests, or was replaced by a later version.
 
-Automated tests: `run_tests.bat` (project root) runs 361 portable test cases (`tests/`, doctest) plus the Windows
+Automated tests: `run_tests.bat` (project root) runs 364 portable test cases (`tests/`, doctest) plus the Windows
 integration suite (`tests/win32_integration/`: real file I/O, injected save failures, headless startup). Run it after any
 change. Neither suite can see what is on screen, so the manual checks below remain.
 
@@ -75,6 +75,25 @@ All 4 confirmed working by Jack, 2026-11-30.
 - [x] U: Add 2 entries and type half a row (Supplier, Species, Kgs, Price, no Add), wait 3 seconds, hard-kill (`taskkill /F /IM FishBalanceWinUI.exe`), start again: entries back, all four half-row boxes filled, Supplier and Species VISIBLE without clicking in them.
 - [x] U: Do the same with a Supplier name that is NOT in your names list (a brand new one): it still shows after restart.
 - [x] U: File > Open a saved sheet: status bar says "Opened - N entries"; open a finalized one: it says FINALIZED and the date.
+
+## 0.25.11 checks (summary tabs moved to their own file; behaviour must be identical)
+
+All 5 confirmed working by Jack, 2026-12-01.
+
+- [x] U: Build WinUI. Run `dotnet test` in `tests\ui_automation`: 4 pass.
+- [x] U: Open a sheet with several suppliers. Total Overview, Breakdown and By Species all show their lists and totals as before.
+- [x] U: Type part of a supplier name in any Filter box: all three reports narrow, the other two boxes fill in, the total says "GRAND TOTAL (filtered)". Clear it: everything returns.
+- [x] U: With a filter on, double-click a few Breakdown rows (not only the first): each window shows exactly that row's entries and the total matches.
+- [x] U: Add an entry while a filter is on: the reports update (the new entry shows if it matches the filter).
+
+## 0.25.12 / 0.25.13 checks (Win32 Breakdown cell borders; Esc clears a Filter box; 0.25.13 fixes the 0.25.12 build error)
+
+- [ ] W: Build Win32. Breakdown tab: the list now has vertical and horizontal cell borders like the other four lists, AND the supplier name with the line under it is still there. (If you do not like the borders, say so and I remove them.)
+- [ ] W: Breakdown borders at Large / Extra large text size and after scrolling: lines stay lined up with the columns and rows.
+- [ ] W: Click in the Filter box on any tab, type something, press Esc: the box empties and the list returns to everything. The other tabs' filter boxes empty too.
+- [ ] W: Esc with the cursor NOT in a Filter box does nothing (no beep, nothing closes).
+- [ ] U: Build WinUI. Same Esc test in all four WinUI Filter boxes (Data Entry list, Total Overview, Breakdown, By Species): Esc clears it.
+- [ ] U: Run `dotnet test` in `tests\ui_automation`: 4 pass.
 
 ## Still to check (only Jack can do these)
 
@@ -160,3 +179,11 @@ Everything in this section passed in the Regression pass and in daily use. Use i
 - A setting changed in one app shows in the other (same `settings.txt`).
 - WinUI: Undo Delete, Help > About, Recent Files, remembered window position, CSV export, Restore from Backup, own Print dialog.
 - No clipped labels at 125% and 150% display scaling; resizing keeps the layout sensible.
+
+## 0.25.14 checks (Breakdown printout cell borders)
+
+- [ ] W: Print Preview (File > Print Preview): the Breakdown report has light grey vertical lines between the 5 columns and a line under every row, the heading row and the GRAND TOTAL row. Text sits inside the cells, nothing is cut by a line.
+- [ ] W: Print to PDF (Microsoft Print to PDF) and read the PDF: same borders, lines meet at the corners, black heading line and GRAND TOTAL line still show.
+- [ ] W: A report longer than one page: borders continue on page 2+, with the column heading and borders at the top of each page.
+- [ ] W: A real printer, if you can: the grey lines are visible but not heavy. If too faint, tell me and I will darken them.
+- [ ] N: WinUI Print (and Copies=2): same borders as Win32.

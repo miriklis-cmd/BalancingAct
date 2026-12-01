@@ -201,7 +201,7 @@
                                 <TextBlock Text="Filter" VerticalAlignment="Center" />
                                 <TextBox x:Name="OvFilterBox" AutomationProperties.AutomationId="OvFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
                                          ToolTipService.ToolTip="Narrows this report and the other two reports. The entries list has its own filter."
-                                         TextChanged="SumFilter_TextChanged" />
+                                         KeyDown="FilterBox_KeyDown" TextChanged="SumFilter_TextChanged" />
                             </StackPanel>
                         </Grid>
                         <Grid Grid.Row="1" ColumnSpacing="10">
@@ -286,7 +286,7 @@
                             <TextBlock Text="Filter" VerticalAlignment="Center" />
                             <TextBox x:Name="BkFilterBox" AutomationProperties.AutomationId="BkFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
                                      ToolTipService.ToolTip="Narrows this report and the other two reports. The entries list has its own filter."
-                                     TextChanged="SumFilter_TextChanged" />
+                                     KeyDown="FilterBox_KeyDown" TextChanged="SumFilter_TextChanged" />
                         </StackPanel>
                         </Grid>
                         <ListView Grid.Row="1" x:Name="BreakdownList" AutomationProperties.AutomationId="BreakdownList" SelectionMode="Single" DoubleTapped="BreakdownList_DoubleTapped"
@@ -327,7 +327,7 @@
                             <TextBlock Text="Filter" VerticalAlignment="Center" />
                             <TextBox x:Name="SpFilterBox" AutomationProperties.AutomationId="SpFilterBox" Width="240" PlaceholderText="Filter (supplier or species)..."
                                      ToolTipService.ToolTip="Narrows this report and the other two reports. The entries list has its own filter."
-                                     TextChanged="SumFilter_TextChanged" />
+                                     KeyDown="FilterBox_KeyDown" TextChanged="SumFilter_TextChanged" />
                         </StackPanel>
                     <ListView Grid.Row="1" x:Name="SpeciesList" AutomationProperties.AutomationId="SpeciesList" SelectionMode="None"
                               Background="{ThemeResource CardBrush}" BorderThickness="1" BorderBrush="{ThemeResource LineBrush}"
@@ -461,7 +461,7 @@
                             </Button>
                             <TextBlock Grid.Column="4" Text="Filter" VerticalAlignment="Center" />
                             <TextBox x:Name="FilterBox" AutomationProperties.AutomationId="FilterBox" Grid.Column="5" PlaceholderText="Filter entries..."
-                                     TextChanged="Filter_TextChanged" />
+                                     KeyDown="FilterBox_KeyDown" TextChanged="Filter_TextChanged" />
                         </Grid>
 
                         <!-- Entries table. Column widths must match kCols[] in MainWindow.xaml.cpp. -->
