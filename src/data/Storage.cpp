@@ -150,10 +150,12 @@ void LoadSettings(int dpi) {
         else if (key == L"BACKUPKEEP") g_settings.backupKeep = ClampBackupKeep(_wtoi(val.c_str()));
         else if (key == L"OUTLIERSENS") g_settings.outlierSensitivity = ClampOutlierSensitivity(_wtoi(val.c_str()));
         else if (key == L"DATESTYLE") g_settings.dateStyle = ClampDateStyle(_wtoi(val.c_str()));
+        else if (key == L"LISTDATESTYLE") g_settings.listDateStyle = ClampDateStyle(_wtoi(val.c_str()));
         else if (key == L"TEXTSIZE") g_settings.textPercent = ClampTextPercent(_wtoi(val.c_str()));
         else if (key == L"PRINTER") g_settings.printer = val;
         else if (key == L"PRINTORIENT") g_settings.printOrientation = ClampPrintOrientation(_wtoi(val.c_str()));
         else if (key == L"PRINTPAPER") g_settings.printPaper = ClampPrintPaper(_wtoi(val.c_str()));
+        else if (key == L"HOLDERSUPPLIERS") g_settings.holderSuppliers = CleanHolderSuppliersText(val);
     }
     if (g_settings.w < 640) g_settings.w = 1050;
     if (g_settings.h < 480) g_settings.h = 720;
@@ -194,10 +196,12 @@ void SaveSettingsFile(int x, int y, int w, int h, bool maximized, const std::wst
     writeLine(L"OUTLIERSENS=" + std::to_wstring(ClampOutlierSensitivity(g_settings.outlierSensitivity)));
     // v0.23.0
     writeLine(L"DATESTYLE=" + std::to_wstring(ClampDateStyle(g_settings.dateStyle)));
+    writeLine(L"LISTDATESTYLE=" + std::to_wstring(ClampDateStyle(g_settings.listDateStyle)));
     writeLine(L"TEXTSIZE=" + std::to_wstring(ClampTextPercent(g_settings.textPercent)));
     if (!g_settings.printer.empty()) writeLine(L"PRINTER=" + g_settings.printer);
     writeLine(L"PRINTORIENT=" + std::to_wstring(ClampPrintOrientation(g_settings.printOrientation)));
     writeLine(L"PRINTPAPER=" + std::to_wstring(ClampPrintPaper(g_settings.printPaper)));
+    writeLine(L"HOLDERSUPPLIERS=" + CleanHolderSuppliersText(g_settings.holderSuppliers)); // v0.25.16 (written even when empty: empty means none)
 
     // Failure here stays silent (as it always has been) - losing
     // settings.txt only means window position/last-file aren't remembered

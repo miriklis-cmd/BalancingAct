@@ -121,6 +121,7 @@ END
   **v0.12.0 books:** a row in a book has 10 fields: `...|Flagged|KgsExpr|Book|D` (the KgsExpr field is empty when Kgs was a plain number,
   e.g. `A|Mussels|72.0000|4.4000|2026-10-15||0||Book1|D`). Rows not in a book are unchanged (7 or 8 fields). 9 fields is still rejected.
   A book name that is not usable (empty, over 30 characters, contains `|`) is dropped on load and the row stays unassigned - the file still loads.
+  **v0.25.16 line type:** a row that has been classified for Sales History carries an **11th field** with one letter: `S` sale, `F` handling fee, `D` distributed ($0). It is always preceded by the 8th-10th fields (empty when there is no sum or book), e.g. `Imports|Mussels|40.0000|0.8000|2026-12-01||0||||F`. A row that is not classified keeps its old 7, 8 or 10 fields, so files that were never classified are byte-for-byte as before. An unknown letter is ignored (the row stays unclassified) rather than refusing the file. 9 or 12 fields is still rejected. **Older builds (v0.25.15 and before) reject a row with 11 fields**, so a file saved by v0.25.16 with any classified row will not open in them. The line type never changes a total.
   `DEBTOR=` / `CASH=` values may contain `;` between books (v0.12.2); it is treated as `+` in the total. Parentheses around each book's amount are accepted too (v0.12.3).
   The header may also contain `DRAFT_BOOK=<name>|<D or C>` (the book new entries go into); a malformed one is ignored.
   - Kgs/Price are written with 4 decimal places of precision internally
@@ -190,10 +191,12 @@ EMAILMODE=mailto
 - `BACKUPMINUTES` (1-60, default 3), `BACKUPKEEP` (10-500, default 50) - (v0.22.0) backup throttle and number of snapshots kept.
 - `OUTLIERSENS` - (v0.22.0) price-flag sensitivity: 0 relaxed, 1 normal (default), 2 strict.
 - `DATESTYLE` - (v0.23.0) date format in emails: 0 long "18 November 2026" (default), 1 "18 Nov 2026", 2 "18/11/2026".
+- `LISTDATESTYLE` - (v0.25.21) date format in the entries list, same codes; default 2 "18/11/2026". Missing = default. Older versions ignore it.
 - `TEXTSIZE` - (v0.23.0) list text size in percent: 100 (default), 125, 150. Read at start-up.
 - `STARTUPMODE` - (v0.25.0) what the WinUI app does with the sheet recovered at start-up: 0 carry on, 1 (default) carry on but ask first if the newest entry date is before today, 2 start blank (old sheet copied to `backups\backup_..._previous-sheet.fbd` first). Win32 ignores it.
 - `PRINTER` - (v0.23.0) printer name the Print dialog/preview start from; absent = the Windows default printer.
 - `PRINTORIENT` (0 printer default, 1 portrait, 2 landscape), `PRINTPAPER` (0 printer default, 1 A4, 2 A3) - (v0.23.0).
+- `HOLDERSUPPLIERS` (v0.25.16): suppliers whose priced entries are reviewed at Finalize for handling fees, separated by `;` (e.g. `Imports`). A missing key means `Imports`; the key present with an empty value means none.
 - `WUIX`, `WUIY`, `WUIW`, `WUIH` (the WinUI window's normal, un-maximised rectangle in screen pixels) and `WUIMAX` (1 if it was maximised) - written by the WinUI edition on close (v0.23.2). The Win32 app has its own position keys and ignores these. Missing, or a position no longer on any screen: WinUI starts maximised.
 - `DIRTY` — (v0.17.3) `1` if the app was closed with unsaved changes, `0` otherwise. Written on a clean exit only. At startup `1` makes the recovered sheet count as unsaved, so File > New / Open ask before discarding it.
 - `LASTFILE` — path of the last-open named file. Only ever written on a

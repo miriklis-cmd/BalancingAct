@@ -76,15 +76,10 @@ namespace
         return IsoFromTm(lt);
     }
 
-    // Date shown to the user: dd/mm/yyyy (Australian), stored as yyyy-mm-dd like the .fbd files.
+    // Date shown to the user, in the Settings date style (v0.25.19; was always dd/mm/yyyy). Stored as yyyy-mm-dd like the .fbd files.
     std::wstring DisplayDate(const std::wstring& iso)
     {
-        int y = 0, m = 0, d = 0;
-        if (swscanf_s(iso.c_str(), L"%d-%d-%d", &y, &m, &d) != 3)
-            return iso;
-        wchar_t buf[16];
-        swprintf(buf, 16, L"%02d/%02d/%04d", d, m, y);
-        return buf;
+        return FormatListDate(iso, g_user.listDateStyle);
     }
 
     std::wstring ToStd(hstring const& h) { return std::wstring(h.c_str()); }
@@ -194,11 +189,11 @@ namespace
     const wchar_t* const kSeedSpecies[] = { L"Flathead", L"Snapper", L"Whiting", L"Garfish", L"Calamari" };
 
     // Entries table columns. Must match the header Grid in MainWindow.xaml.
-    constexpr int kColCount = 8;
+    constexpr int kColCount = 9; // v0.25.16: + Type (line type). Widths v0.25.19: Species wider, Notes narrower.
     struct Col { double width; bool star; };
     const Col kCols[kColCount] = {
-        { 2.62, true }, { 1.86, true }, { 1.39, true }, { 1.5, true },
-        { 1.38, true }, { 2.28, true }, { 2.37, true }, { 1.6, true } };
+        { 2.62, true }, { 2.7, true }, { 1.2, true }, { 1.5, true },
+        { 1.4, true }, { 2.0, true }, { 1.7, true }, { 1.5, true }, { 1.5, true } };
 
     // Font size for the text in list rows. The row cells are built in code, and a ListViewItem does not pass the
     // ListView's own FontSize down to them (only the header row inherits it), so every row sets this explicitly.
@@ -365,14 +360,14 @@ namespace
         return g;
     }
 
-    // By Species rows: Species | Kgs | Total | Avg | Highest | Lowest. Widths must match the header in
+    // By Species rows: Species | Kgs | Total | Avg | Weighted Avg | Highest | Lowest. Widths must match the header in
     // MainWindow.xaml; the GRAND TOTAL row is bold and only carries Kgs and Total (prices of different species
     // are not comparable, same as the Win32 list).
-    Controls::Grid MakeSpeciesRow(const std::wstring (&cells)[6], bool bold)
+    Controls::Grid MakeSpeciesRow(const std::wstring (&cells)[7], bool bold)
     {
-        const double widths[6] = { 2.5, 1.2, 1.6, 1.4, 1.5, 1.5 };
+        const double widths[7] = { 2.3, 1.1, 1.5, 1.3, 1.5, 1.4, 1.4 };
         Controls::Grid g;
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < 7; ++i)
         {
             Controls::ColumnDefinition cd;
             cd.Width(GridLength{ widths[i], GridUnitType::Star });
@@ -389,7 +384,7 @@ namespace
 
             Controls::Border cell;
             cell.Padding(ThicknessHelper::FromLengths(16, 0, 16, 0));
-            cell.BorderThickness(ThicknessHelper::FromLengths(0, 0, i < 5 ? 1 : 0, 1));
+            cell.BorderThickness(ThicknessHelper::FromLengths(0, 0, i < 6 ? 1 : 0, 1));
             cell.BorderBrush(Media::SolidColorBrush{ Microsoft::UI::ColorHelper::FromArgb(255, 0xE3, 0xE8, 0xEF) });
             cell.Child(tb);
             Controls::Grid::SetColumn(cell, i);
@@ -1033,12 +1028,67 @@ namespace winrt::FishBalanceWinUI::implementation
         const Controls::ContentDialogResult result = co_await dlg.ShowAsync();
         if (m_closed || result != Controls::ContentDialogResult::Primary)
             co_return;
-        FinalizeNow(DateFromPicker(picker));
+        const std::wstring chosenDate = DateFromPicker(picker);
+
+        // v0.25.16: review the entries of the holder suppliers (default Imports) so handling fees are not mistaken for sales
+        // in Sales History. Ticked = handling fee; unticked = sale. The row kg that match the day's $0 rows come pre-ticked.
+        std::set<size_t> reviewedFee;
+        bool reviewed = false;
+        const std::vector<std::wstring> holders = ParseHolderSuppliers(g_user.holderSuppliers);
+        const std::vector<size_t> reviewRows = HolderRowsToReview(m_entries, holders);
+        if (!reviewRows.empty())
+        {
+            const std::vector<size_t> suggestedRows = SuggestFeeRows(m_entries, holders);
+            const std::set<size_t> suggested(suggestedRows.begin(), suggestedRows.end());
+
+            Controls::TextBlock intro;
+            intro.Text(hstring{ L"These entries are from " + JoinHolderSuppliers(holders) + L". Tick the ones that are handling fees; "
+                                L"the rest are recorded as sales. Entries whose kg match the $0 entries are ticked for you - check them." });
+            intro.TextWrapping(TextWrapping::Wrap);
+            Controls::StackPanel list;
+            list.Spacing(6);
+            std::vector<Controls::CheckBox> boxes;
+            for (size_t idx : reviewRows)
+            {
+                const Entry& re = m_entries[idx];
+                Controls::CheckBox cb;
+                cb.Content(box_value(hstring{ re.supplier + L"  -  " + re.product + L"  -  " + FormatKg(re.kgs) + L" kg @ " + FormatMoney(re.price) }));
+                cb.IsChecked(suggested.count(idx) > 0);
+                list.Children().Append(cb);
+                boxes.push_back(cb);
+            }
+            Controls::ScrollViewer sv;
+            sv.MaxHeight(320);
+            sv.Content(list);
+            Controls::StackPanel rpanel;
+            rpanel.Spacing(12);
+            rpanel.Children().Append(intro);
+            rpanel.Children().Append(sv);
+
+            Controls::ContentDialog rdlg;
+            rdlg.XamlRoot(RootGrid().XamlRoot());
+            rdlg.Title(box_value(L"Handling fees?"));
+            rdlg.Content(rpanel);
+            rdlg.PrimaryButtonText(L"Finalize");
+            rdlg.CloseButtonText(L"Cancel");
+            rdlg.DefaultButton(Controls::ContentDialogButton::Primary);
+            const Controls::ContentDialogResult rres = co_await rdlg.ShowAsync();
+            if (m_closed || rres != Controls::ContentDialogResult::Primary)
+                co_return;
+            for (size_t b = 0; b < boxes.size(); ++b)
+            {
+                auto state = boxes[b].IsChecked();
+                if (state && state.Value())
+                    reviewedFee.insert(reviewRows[b]);
+            }
+            reviewed = true;
+        }
+        FinalizeNow(chosenDate, reviewed ? &reviewedFee : nullptr);
     }
 
     // The persistence coordination is the SAME core function the Win32 app uses
     // (CoordinateFinalizeDay), with this window's real writes plugged in.
-    void MainWindow::FinalizeNow(const std::wstring& date)
+    void MainWindow::FinalizeNow(const std::wstring& date, const std::set<size_t>* reviewedFee)
     {
         const size_t slash = m_currentFile.find_last_of(L"\\/");
         if (m_currentFile.empty() || slash == std::wstring::npos)
@@ -1054,6 +1104,11 @@ namespace winrt::FishBalanceWinUI::implementation
             if (MessageBoxW(Hwnd(), warn.c_str(), L"Already Finalized", MB_YESNO | MB_ICONWARNING) != IDYES)
                 return;
         }
+
+        // v0.25.16: stamp the line types now that the day is going ahead (after the overwrite question, so a cancel changes nothing).
+        ApplyFinalizeLineTypes(m_entries, ParseHolderSuppliers(g_user.holderSuppliers), reviewedFee);
+        MarkDirty();
+        RefreshList();
 
         FinalizePersistencePorts ports;
         ports.writeBackupSnapshot = [this]() { WriteSnapshot(L"finalize"); };
@@ -1269,6 +1324,45 @@ namespace winrt::FishBalanceWinUI::implementation
         SetStatus(name.empty() ? L"Took " + rows + L" out of its book." : L"Moved " + rows + L" to " + name + L".", false);
     }
 
+    // v0.25.16: right-click > Mark as handling fee / Mark as sale, on every selected row at once. Only changes the line type
+    // (Sales History); no total, balance or report changes. A $0 row is Distributed automatically and is skipped here.
+    void MainWindow::MarkSelectedRowsLineType(LineType type)
+    {
+        if (m_closed || !m_finalizedDate.empty())
+            return;
+        std::vector<size_t> picked;
+        auto items = EntriesList().Items();
+        auto selected = EntriesList().SelectedItems();
+        for (uint32_t k = 0; k < selected.Size(); ++k)
+        {
+            uint32_t row = 0;
+            if (items.IndexOf(selected.GetAt(k), row) && row < m_shown.size())
+                picked.push_back(m_shown[row]);
+        }
+        int changed = 0, skipped = 0;
+        for (size_t idx : picked)
+        {
+            if (idx >= m_entries.size())
+                continue;
+            Entry& e = m_entries[idx];
+            if (e.price < 0.00005) { ++skipped; continue; } // $0 rows are Distributed
+            if (e.lineType == type)
+                continue;
+            e.lineType = type;
+            ++changed;
+        }
+        if (changed > 0)
+        {
+            MarkDirty();
+            RefreshList();
+        }
+        const std::wstring what = (type == LineType::Fee) ? L" as handling fee." : L" as sale.";
+        std::wstring msg = changed == 0 ? L"Nothing changed." : (L"Marked " + std::to_wstring(changed) + (changed == 1 ? L" row" : L" rows") + what);
+        if (skipped > 0)
+            msg += L" " + std::to_wstring(skipped) + (skipped == 1 ? L" row at $0 was left as Distributed." : L" rows at $0 were left as Distributed.");
+        SetStatus(msg, false);
+    }
+
     void MainWindow::EntriesList_RightTapped(Windows::Foundation::IInspectable const&,
                                              Input::RightTappedRoutedEventArgs const& e)
     {
@@ -1355,6 +1449,23 @@ namespace winrt::FishBalanceWinUI::implementation
             sub.Items().Append(Controls::MenuFlyoutSeparator{});
             addMove(L"No book", L"", 0);
             flyout.Items().Append(sub);
+
+            // v0.25.16: line type for Sales History. Works on every selected row.
+            flyout.Items().Append(Controls::MenuFlyoutSeparator{});
+            Controls::MenuFlyoutItem markFee;
+            markFee.Text(hstring{ n == 1 ? std::wstring(L"Mark selected row as handling fee") : (L"Mark " + std::to_wstring(n) + L" selected rows as handling fee") });
+            markFee.Click([weak](auto&&, auto&&) {
+                if (auto self = weak.get())
+                    self->MarkSelectedRowsLineType(LineType::Fee);
+            });
+            flyout.Items().Append(markFee);
+            Controls::MenuFlyoutItem markSale;
+            markSale.Text(hstring{ n == 1 ? std::wstring(L"Mark selected row as sale") : (L"Mark " + std::to_wstring(n) + L" selected rows as sale") });
+            markSale.Click([weak](auto&&, auto&&) {
+                if (auto self = weak.get())
+                    self->MarkSelectedRowsLineType(LineType::Sale);
+            });
+            flyout.Items().Append(markSale);
         }
         flyout.ShowAt(item);
         e.Handled(true);
@@ -1728,11 +1839,13 @@ namespace winrt::FishBalanceWinUI::implementation
             // Editing a row never moves it to another book.
             entry.book = m_entries[static_cast<size_t>(m_editIndex)].book;
             entry.bookType = m_entries[static_cast<size_t>(m_editIndex)].bookType;
+            entry.lineType = LineTypeAfterPriceCommit(m_entries[static_cast<size_t>(m_editIndex)].lineType, price); // v0.25.16
         }
         else
         {
             entry.book = m_currentBook;
             entry.bookType = m_currentBookType;
+            entry.lineType = LineTypeAfterPriceCommit(LineType::Unset, price); // v0.25.16: price 0 = Distributed, otherwise classified at Finalize
         }
 
         // Different-date warning (same rule as the Win32 app): a sheet is normally one day, so an
@@ -2027,7 +2140,7 @@ namespace winrt::FishBalanceWinUI::implementation
             m_shown.push_back(i);
             const std::wstring cells[kColCount] = { e.supplier, e.product, FormatKg(e.kgs),
                                                     (e.priceFlagged ? L"\u26A0 " : L"") + FormatMoney(e.price), FormatMoney(e.Total()),
-                                                    DisplayDate(e.date), e.notes, e.book };
+                                                    DisplayDate(e.date), e.notes, e.book, LineTypeLabel(e.lineType) };
             EntriesList().Items().Append(MakeRow(cells, e.priceFlagged, IsBookStart(m_entries, i)));
         }
 
@@ -3163,6 +3276,64 @@ namespace winrt::FishBalanceWinUI::implementation
     bool MainWindow::SaveSupplierEmails()
     {
         return SaveNameMaster();
+    }
+
+    // v0.25.33 (Jack, 2026-12-07): same as the Win32 Edit > Change Date of All Entries: every row on the sheet gets one
+    // date (chosen in the dialog, starting from the Date box). Doing it again with the old date puts it back.
+    void MainWindow::ChangeDateOfAll_Click(Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    {
+        if (!m_closed)
+            ChangeDateOfAll();
+    }
+
+    winrt::fire_and_forget MainWindow::ChangeDateOfAll()
+    {
+        auto strong = get_strong();
+        if (!m_finalizedDate.empty())
+        {
+            SetStatus(L"This day is finalized - un-finalize it first.", true);
+            co_return;
+        }
+        if (m_entries.empty())
+        {
+            SetStatus(L"There are no entries on the sheet.", true);
+            co_return;
+        }
+        Controls::TextBlock label;
+        label.Text(hstring{ L"Set the date of all " + std::to_wstring(m_entries.size()) + L" entries on the sheet to:" });
+        label.TextWrapping(TextWrapping::Wrap);
+        Controls::CalendarDatePicker picker;
+        picker.DateFormat(L"{day.integer(2)}/{month.integer(2)}/{year.full}");
+        SetPickerDate(picker, DateFromPicker(DateBox()));
+        Controls::StackPanel panel;
+        panel.Spacing(12);
+        panel.Children().Append(label);
+        panel.Children().Append(picker);
+
+        Controls::ContentDialog dlg;
+        dlg.XamlRoot(RootGrid().XamlRoot());
+        dlg.Title(box_value(L"Change Date of All Entries"));
+        dlg.Content(panel);
+        dlg.PrimaryButtonText(L"Change Date");
+        dlg.CloseButtonText(L"Cancel");
+        dlg.DefaultButton(Controls::ContentDialogButton::Close);
+
+        const Controls::ContentDialogResult result = co_await dlg.ShowAsync();
+        if (m_closed || result != Controls::ContentDialogResult::Primary)
+            co_return;
+        const std::wstring newIso = DateFromPicker(picker);
+        EndEditMode();
+        const int n = RedateAllEntries(m_entries, newIso);
+        if (n == 0)
+        {
+            SetStatus(L"Every entry is already dated " + DisplayDate(newIso) + L".", false);
+            co_return;
+        }
+        MarkDirty();
+        SetStatus(L"Changed the date of " + std::to_wstring(n) + L" entries to " + DisplayDate(newIso) + L".", false);
+        RefreshNameLists();
+        RefreshList();
+        Recalculate();
     }
 
     void MainWindow::ManageNames_Click(Windows::Foundation::IInspectable const&, RoutedEventArgs const&)

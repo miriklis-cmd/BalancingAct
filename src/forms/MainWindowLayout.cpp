@@ -12,6 +12,9 @@
 #include "UiState.h"
 #include "MainWindowApi.h" // MakeControl
 #include "../data/AppData.h" // g_settings (v0.23.0 text size)
+#include "../data/Storage.h"  // GetSharedDataDir (paint log file)
+#include "../../version.h" // APP_VERSION (paint log header)
+#include <cstdio>
 
 // ---------------------------------------------------------------------------
 // Control creation helpers
@@ -178,6 +181,7 @@ void SetListRowHeight(HWND lv, int heightPx) {
 }
 
 void LayoutAll(HWND hwnd) {
+    PaintLogNote(L"LayoutAll begin");
     RECT rc;
     GetClientRect(hwnd, &rc);
 
@@ -250,9 +254,9 @@ void LayoutAll(HWND hwnd) {
 
     // -- Row B: Date | Notes (stretches) | Duplicate buttons --
     int row1b = boxY + boxH + S(8); // v0.12.0: tighter rows so the grid can show ~16 entries
-    // v0.12.0: Date | Notes | Book (which book new entries go into) | the two Duplicate buttons
-    int dateW = S(150), dup1W = S(190), dup2W = S(220), bookW = S(190);
-    int notesW = (right - left) - dateW - bookW - dup1W - dup2W - 5 * gap;
+    // v0.25.19: Date | Notes | the two Duplicate buttons (the Book box moved down beside the Start Book button, row C)
+    int dateW = S(150), dup1W = S(190), dup2W = S(220);
+    int notesW = (right - left) - dateW - dup1W - dup2W - 4 * gap;
     if (notesW < S(120)) notesW = S(120);
     int boxYb = row1b + labelToBox;
     x = left;
@@ -262,9 +266,6 @@ void LayoutAll(HWND hwnd) {
     MoveWindow(hLblNotes, x, row1b, notesW, lblH, TRUE);
     MoveWindow(hEditNotes, x, boxYb, notesW, boxH, TRUE);
     x += notesW + gap;
-    MoveWindow(hLblBookCur, x, row1b, bookW, lblH, TRUE);
-    MoveWindow(hEditBookCur, x, boxYb, bookW, boxH, TRUE);
-    x += bookW + gap;
     MoveWindow(hBtnDuplicate, x, boxYb - S(3), dup1W, btnH, TRUE);
     x += dup1W + gap;
     MoveWindow(hBtnDuplicateSupSpec, x, boxYb - S(3), dup2W, btnH, TRUE);
@@ -276,7 +277,22 @@ void LayoutAll(HWND hwnd) {
     MoveWindow(hBtnCancelEdit, left + S(360), row2, S(160), btnH, TRUE);
     MoveWindow(hBtnStartBook, left + S(530), row2, S(130), btnH, TRUE);
     int filterW = S(260);
+    // v0.25.19: "Book:" label and the read-only current-book box sit right after Start Book. On a narrow window the Filter box
+    // gives up width first (down to S(150)) so the book box keeps at least S(110).
+    const int bookLblW = S(45), bookMinW = S(110), bookMaxW = S(240);
+    const int bookX = left + S(530) + S(130) + gap;
+    int minBookEnd = bookX + bookLblW + bookMinW;
+    if (right - filterW - S(50) - gap < minBookEnd) {
+        filterW = right - S(50) - gap - minBookEnd;
+        if (filterW < S(150)) filterW = S(150);
+    }
     int filterX = right - filterW;
+    int bookBoxX = bookX + bookLblW;
+    int bookBoxW = (filterX - S(50) - gap) - bookBoxX;
+    if (bookBoxW > bookMaxW) bookBoxW = bookMaxW;
+    if (bookBoxW < bookMinW) bookBoxW = bookMinW;
+    MoveWindow(hLblBookCur, bookX, row2 + S(7), bookLblW, lblH, TRUE);
+    MoveWindow(hEditBookCur, bookBoxX, row2 + S(3), bookBoxW, boxH, TRUE);
     MoveWindow(hEditFilter, filterX, row2 + S(3), filterW, boxH, TRUE);
     MoveWindow(hLblFilter, filterX - S(50), row2 + S(7), S(45), lblH, TRUE);
 
@@ -286,6 +302,8 @@ void LayoutAll(HWND hwnd) {
     int listBottom = disp.bottom - reconHeight - S(12);
     if (listBottom < listTop + S(60)) listBottom = listTop + S(60);
     MoveWindow(hListEntries, left, listTop, right - left, listBottom - listTop, TRUE);
+    ListView_SetColumnWidth(hListEntries, 8, LVSCW_AUTOSIZE_USEHEADER); // v0.25.19: the last column (Type) fills the width that is left
+    RedrawWindow(hListEntries, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN); // v0.25.24: repaint after the resize (no UPDATENOW: layout runs often)
 
     // -- Reconciliation box --
     // v0.9.60, per Jack's mockup: left column Debtor / Cash; thin divider;
@@ -416,6 +434,7 @@ void ShowTab(int idx) {
 // SWP_FRAMECHANGED/hide-show approach entirely rather than adding to it,
 // since the log evidence shows that approach doesn't contribute to the fix.
 void FixComboBoxFirstPaint() {
+    PaintLogNote(L"FixComboBoxFirstPaint begin");
     HWND boxes[] = { hCmbSupplier, hCmbProduct };
     for (HWND h : boxes) {
         if (!h) continue;
@@ -423,7 +442,157 @@ void FixComboBoxFirstPaint() {
         GetClientRect(h, &rc);
         LPARAM pos = MAKELPARAM(5, (rc.bottom - rc.top) / 2);
         SendMessageW(h, WM_MOUSEMOVE, 0, pos);
+        // v0.25.28: a frame from Jack's resize recording shows the combo's own corners and arrow drawn but the text area (the
+        // combo's CHILD edit control) left blank grey until the mouse passes over it. InvalidateRect on the combo alone does not
+        // reach that child, and the mouse-move above goes to the combo, not to it. So also nudge each child and repaint the lot.
+        for (HWND c = GetWindow(h, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
+            RECT crc{};
+            GetClientRect(c, &crc);
+            SendMessageW(c, WM_MOUSEMOVE, 0, MAKELPARAM(5, (crc.bottom - crc.top) / 2));
+        }
         InvalidateRect(h, nullptr, TRUE);
+        RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
         UpdateWindow(h);
     }
+    RepaintLabels(); // v0.25.32: labels redraw with the tab page colour once the tab has painted
+}
+
+// ---------------------------------------------------------------------------
+// v0.25.29: opt-in paint log. Diagnostic for the Win32 repaint glitches (list blank after opening a file or resizing, combo
+// boxes drawn in pieces). Only active when the command line contains /paintlog; otherwise nothing is subclassed or written.
+// ---------------------------------------------------------------------------
+namespace {
+bool g_paintLogOn = false;
+FILE* g_plFile = nullptr;
+int g_plLines = 0;
+struct PaintLogTarget { HWND h; const wchar_t* name; bool lastWasMove; };
+PaintLogTarget g_plTargets[24];
+int g_plCount = 0;
+
+void PaintLogLine(const wchar_t* text) {
+    if (!g_paintLogOn || !g_plFile || g_plLines > 60000) return;
+    fwprintf(g_plFile, L"%llu %ls\n", (unsigned long long)GetTickCount64(), text);
+    fflush(g_plFile);
+    g_plLines++;
+}
+
+LRESULT CALLBACK PaintLogSubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR /*id*/, DWORD_PTR ref) {
+    PaintLogTarget* t = reinterpret_cast<PaintLogTarget*>(ref);
+    const wchar_t* what = nullptr;
+    switch (msg) {
+        case WM_PAINT: what = L"WM_PAINT"; break;
+        case WM_ERASEBKGND: what = L"WM_ERASEBKGND"; break;
+        case WM_NCPAINT: what = L"WM_NCPAINT"; break;
+        case WM_SIZE: what = L"WM_SIZE"; break;
+        case WM_WINDOWPOSCHANGED: what = L"WM_WINDOWPOSCHANGED"; break;
+        case WM_SHOWWINDOW: what = L"WM_SHOWWINDOW"; break;
+        case WM_SETREDRAW: what = L"WM_SETREDRAW"; break;
+        case WM_MOUSEMOVE: what = L"WM_MOUSEMOVE"; break;
+        default: break;
+    }
+    if (what && t && g_paintLogOn) {
+        bool skip = false;
+        if (msg == WM_MOUSEMOVE) { skip = t->lastWasMove; t->lastWasMove = true; }
+        else t->lastWasMove = false;
+        if (!skip) {
+            wchar_t buf[300];
+            RECT u{};
+            if (msg == WM_PAINT || msg == WM_ERASEBKGND) {
+                const BOOL has = GetUpdateRect(h, &u, FALSE);
+                swprintf_s(buf, L"  [%ls] %ls update=%ls (%ld,%ld,%ld,%ld) visible=%d", t->name, what, has ? L"yes" : L"none",
+                           u.left, u.top, u.right, u.bottom, IsWindowVisible(h) ? 1 : 0);
+            } else if (msg == WM_SETREDRAW || msg == WM_SHOWWINDOW) {
+                swprintf_s(buf, L"  [%ls] %ls wParam=%d", t->name, what, (int)wp);
+            } else {
+                swprintf_s(buf, L"  [%ls] %ls", t->name, what);
+            }
+            PaintLogLine(buf);
+        }
+    }
+    (void)lp;
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
+void PaintLogAdd(HWND h, const wchar_t* name) {
+    if (!h || g_plCount >= 24) return;
+    g_plTargets[g_plCount] = PaintLogTarget{ h, name, false };
+    SetWindowSubclass(h, PaintLogSubclassProc, 77, reinterpret_cast<DWORD_PTR>(&g_plTargets[g_plCount]));
+    g_plCount++;
+}
+} // namespace
+
+void PaintLogNote(const wchar_t* text) {
+    if (!g_paintLogOn) return;
+    wchar_t buf[200];
+    swprintf_s(buf, L"* %ls", text);
+    PaintLogLine(buf);
+}
+
+void PaintLogInit(HWND mainWnd) {
+    const wchar_t* cl = GetCommandLineW();
+    if (!mainWnd || !cl || !wcsstr(cl, L"/paintlog")) return;
+    const std::wstring path = GetSharedDataDir() + L"\\paintlog.txt";
+    if (_wfopen_s(&g_plFile, path.c_str(), L"w, ccs=UTF-8") != 0 || !g_plFile) return;
+    g_paintLogOn = true;
+    PaintLogAdd(mainWnd, L"main");
+    PaintLogAdd(hTab, L"tab");
+    PaintLogAdd(hListEntries, L"list");
+    PaintLogAdd(hListEntries ? ListView_GetHeader(hListEntries) : nullptr, L"listHeader");
+    PaintLogAdd(hCmbSupplier, L"cmbSupplier");
+    for (HWND c = hCmbSupplier ? GetWindow(hCmbSupplier, GW_CHILD) : nullptr; c; c = GetWindow(c, GW_HWNDNEXT)) PaintLogAdd(c, L"cmbSupplier.child");
+    PaintLogAdd(hCmbProduct, L"cmbProduct");
+    for (HWND c = hCmbProduct ? GetWindow(hCmbProduct, GW_CHILD) : nullptr; c; c = GetWindow(c, GW_HWNDNEXT)) PaintLogAdd(c, L"cmbProduct.child");
+    PaintLogNote(L"paint log started (Fish Balance Manager " APP_VERSION L")");
+}
+
+// ---------------------------------------------------------------------------
+// v0.25.31: label background = the tab page colour (removes the grey bars behind the field labels).
+// The labels are children of the main window, drawn over the tab control; the default static colour (button face) is a shade
+// darker than the tab page, so each label showed as a bar. We read the page colour straight from the tab (a pixel in its left
+// margin, which no control covers) instead of hard-coding it, so it follows the Windows theme.
+// ---------------------------------------------------------------------------
+HBRUSH TabPageBrush() {
+    static HBRUSH s_brush = nullptr;
+    static COLORREF s_color = CLR_INVALID;
+    static ULONGLONG s_stamp = 0;
+    const ULONGLONG now = GetTickCount64();
+    // Look again at once while we have no usable colour yet; afterwards at most every quarter second.
+    if (!s_brush || now - s_stamp > 250) {
+        s_stamp = now;
+        if (hTab && IsWindowVisible(hTab)) {
+            // v0.25.32: read the pixel from the MAIN window's DC (not the tab's, whose clip region leaves out the controls above it),
+            // and ignore a button-face grey: that is what the main window shows under the tab BEFORE the tab has painted, which is
+            // exactly what the first label paint of v0.25.31 sampled and then kept.
+            HWND parent = GetParent(hTab);
+            POINT pt{ S(9), S(110) };
+            MapWindowPoints(hTab, parent, &pt, 1);
+            HDC dc = GetDC(parent);
+            if (dc) {
+                const COLORREF c = GetPixel(dc, pt.x, pt.y);
+                ReleaseDC(parent, dc);
+                if (c != CLR_INVALID && c != static_cast<COLORREF>(GetSysColor(COLOR_BTNFACE)) && c != s_color) {
+                    HBRUSH nb = CreateSolidBrush(c);
+                    if (nb) {
+                        if (s_brush) DeleteObject(s_brush);
+                        s_brush = nb;
+                        s_color = c;
+                        wchar_t note[80];
+                        swprintf_s(note, L"TabPageBrush colour RGB(%d,%d,%d)", GetRValue(c), GetGValue(c), GetBValue(c));
+                        PaintLogNote(note);
+                    }
+                }
+            }
+        }
+    }
+    return s_brush;
+}
+
+// v0.25.32: ask every label to draw again (called after start-up and after each resize, once the tab has painted).
+static BOOL CALLBACK InvalidateStaticProc(HWND h, LPARAM) {
+    wchar_t cls[16] = {};
+    if (GetClassNameW(h, cls, 16) && lstrcmpiW(cls, L"Static") == 0) InvalidateRect(h, nullptr, TRUE);
+    return TRUE;
+}
+void RepaintLabels() {
+    if (hTab) EnumChildWindows(GetParent(hTab), InvalidateStaticProc, 0);
 }

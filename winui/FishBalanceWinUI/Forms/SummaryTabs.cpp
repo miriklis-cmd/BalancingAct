@@ -278,11 +278,11 @@
         const SpeciesStatsResult stats = ComputeSpeciesStats(FilterEntries(m_entries, m_summaryFilter));
         for (const SpeciesStat& row : stats.rows)
         {
-            const std::wstring cells[6] = { row.species, FormatKg(row.kgs), FormatMoney(row.amt),
-                                            FormatMoney(row.avgPrice), FormatMoney(row.maxPrice), FormatMoney(row.minPrice) };
+            const std::wstring cells[7] = { row.species, FormatKg(row.kgs), FormatMoney(row.amt),
+                                            FormatMoney(row.avgPrice), FormatMoney(row.wtdAvgPrice), FormatMoney(row.maxPrice), FormatMoney(row.minPrice) };
             SpeciesList().Items().Append(MakeSpeciesRow(cells, false));
         }
-        const std::wstring grand[6] = { GrandTotalLabel(m_summaryFilter), FormatKg(stats.grandKgs), FormatMoney(stats.grandAmt), L"", L"", L"" };
+        const std::wstring grand[7] = { GrandTotalLabel(m_summaryFilter), FormatKg(stats.grandKgs), FormatMoney(stats.grandAmt), L"", L"", L"", L"" };
         SpeciesList().Items().Append(MakeSpeciesRow(grand, true));
     }
     namespace

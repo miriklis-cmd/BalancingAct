@@ -94,10 +94,12 @@ struct AppSettings {
     int outlierSensitivity = 1;                             // OUTLIERSENS= 0 relaxed, 1 normal, 2 strict
     // v0.23.0
     int dateStyle = 0;                                      // DATESTYLE= 0 long, 1 short month, 2 dd/mm/yyyy (emails)
+    int listDateStyle = 2;                                  // LISTDATESTYLE= same codes, for the entries list (v0.25.21; separate from the email style)
     int textPercent = 100;                                  // TEXTSIZE= 100 / 125 / 150 (list text; applied at start-up)
     std::wstring printer;                                   // PRINTER= printer name; blank = the Windows default printer
     int printOrientation = 0;                               // PRINTORIENT= 0 printer default, 1 portrait, 2 landscape
     int printPaper = 0;                                     // PRINTPAPER= 0 printer default, 1 A4, 2 A3
+    std::wstring holderSuppliers = L"Imports";              // HOLDERSUPPLIERS= (v0.25.16) suppliers reviewed at Finalize, separated by semicolons; missing = Imports, empty = none
 };
 extern AppSettings g_settings;
 inline ULONGLONG BackupIntervalMs() { return (ULONGLONG)ClampBackupMinutes(g_settings.backupMinutes) * 60ULL * 1000ULL; }

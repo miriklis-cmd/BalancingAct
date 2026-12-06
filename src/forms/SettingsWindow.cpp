@@ -19,7 +19,7 @@ namespace {
 HWND g_hSettingsWnd = nullptr;
 HWND g_hSetTab = nullptr;
 std::vector<HWND> g_pages[4]; // controls on each tab page
-HWND g_hSubject, g_hIntro, g_hSignoff, g_hSignature, g_hGmailAccount, g_hBackupMin, g_hBackupKeep;
+HWND g_hSubject, g_hIntro, g_hSignoff, g_hSignature, g_hGmailAccount, g_hBackupMin, g_hBackupKeep, g_hHolders;
 HWND g_hPrinter, g_hOrient, g_hPaper;
 std::vector<std::wstring> g_printerNames; // index i in the printer combo = i-1 here (item 0 is "Windows default printer")
 
@@ -99,8 +99,11 @@ bool ApplyAndSave(HWND hwnd) {
     const int oldText = ClampTextPercent(g_settings.textPercent);
     g_settings.textPercent = IsDlgButtonChecked(hwnd, ID_SET_TEXT_125) == BST_CHECKED ? 125
                            : (IsDlgButtonChecked(hwnd, ID_SET_TEXT_150) == BST_CHECKED ? 150 : 100);
+    const int oldDateStyle = ClampDateStyle(g_settings.listDateStyle);
     g_settings.dateStyle = IsDlgButtonChecked(hwnd, ID_SET_DATE_SHORT) == BST_CHECKED ? 1
                          : (IsDlgButtonChecked(hwnd, ID_SET_DATE_NUM) == BST_CHECKED ? 2 : 0);
+    g_settings.listDateStyle = IsDlgButtonChecked(hwnd, ID_SET_LDATE_SHORT) == BST_CHECKED ? 1
+                             : (IsDlgButtonChecked(hwnd, ID_SET_LDATE_LONG) == BST_CHECKED ? 0 : 2);
     {
         const int ps = (int)SendMessageW(g_hPrinter, CB_GETCURSEL, 0, 0);
         // Item 0 = "Windows default printer" = blank. If the PC has no printers the list is just that one item.
@@ -112,6 +115,7 @@ bool ApplyAndSave(HWND hwnd) {
     }
     g_settings.backupMinutes = minutes;
     g_settings.backupKeep = keep;
+    g_settings.holderSuppliers = CleanHolderSuppliersText(GetText(g_hHolders)); // v0.25.16
 
     const bool textChanged = (ClampTextPercent(g_settings.textPercent) != oldText);
     const bool sensChanged = (sens != g_settings.outlierSensitivity);
@@ -136,6 +140,7 @@ bool ApplyAndSave(HWND hwnd) {
     }
     SaveSettings();
     if (flagsChanged) { g_dirty = true; RefreshAll(); }
+    else if (ClampDateStyle(g_settings.listDateStyle) != oldDateStyle) RefreshAll(); // v0.25.19: the Date column uses the new style
     if (textChanged) MessageBoxW(hwnd, L"The new text size will be used the next time you start the app.", L"Settings", MB_OK | MB_ICONINFORMATION);
     return true;
 }
@@ -180,7 +185,7 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         Add(1, L"STATIC", L"Backups", WS_VISIBLE, 0, hwnd, 24, 48, 510, 20);
         Add(1, L"STATIC", L"Take a backup snapshot at most every", WS_VISIBLE, 0, hwnd, 36, 80, 250, 20);
         g_hBackupMin = Add(1, L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL, ID_SET_BACKUP_MIN, hwnd, 290, 76, 50, 24);
-        Add(1, L"STATIC", L"minutes (only if something changed)", WS_VISIBLE, 0, hwnd, 348, 80, 190, 20);
+        Add(1, L"STATIC", L"minutes (if changed)", WS_VISIBLE, 0, hwnd, 348, 80, 190, 20);
         Add(1, L"STATIC", L"Keep the most recent", WS_VISIBLE, 0, hwnd, 36, 114, 250, 20);
         g_hBackupKeep = Add(1, L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL, ID_SET_BACKUP_KEEP, hwnd, 290, 110, 50, 24);
         Add(1, L"STATIC", L"snapshots (older ones are deleted)", WS_VISIBLE, 0, hwnd, 348, 114, 190, 20);
@@ -190,6 +195,11 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         Add(1, L"BUTTON", L"Strict - flag smaller differences too", WS_VISIBLE | BS_AUTORADIOBUTTON, ID_SET_SENS_STRICT, hwnd, 36, 238, 490, 22);
         Add(1, L"STATIC", L"A price is only checked once there are at least 4 other prices for that species on the sheet. Changing this "
                           L"re-checks every entry on the current sheet straight away.", WS_VISIBLE | WS_GROUP, 0, hwnd, 36, 272, 490, 44);
+        // v0.25.16: suppliers whose entries are reviewed at Finalize (they carry both real sales and handling fees).
+        Add(1, L"STATIC", L"Handling fees (sales history)", WS_VISIBLE, 0, hwnd, 24, 330, 510, 20);
+        Add(1, L"STATIC", L"Suppliers to review at Finalize (separate names with ;):", WS_VISIBLE, 0, hwnd, 36, 356, 490, 20);
+        g_hHolders = Add(1, L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, ID_SET_HOLDERS, hwnd, 36, 380, 490, 24);
+        SendMessageW(g_hHolders, EM_LIMITTEXT, 600, 0);
 
         // ---- page 2: Display & printing (v0.23.0) ----
         Add(2, L"STATIC", L"Text size in the lists (takes effect next time the app starts)", WS_VISIBLE, 0, hwnd, 24, 48, 510, 20);
@@ -201,15 +211,20 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         Add(2, L"BUTTON", L"18 Nov 2026", WS_VISIBLE | BS_AUTORADIOBUTTON, ID_SET_DATE_SHORT, hwnd, 190, 136, 150, 22);
         Add(2, L"BUTTON", L"18/11/2026", WS_VISIBLE | BS_AUTORADIOBUTTON, ID_SET_DATE_NUM, hwnd, 344, 136, 180, 22);
         Add(2, L"STATIC", L"Emails carry the sheet date (the date on the entries), not the day you send them.", WS_VISIBLE | WS_GROUP, 0, hwnd, 36, 162, 490, 20);
-        Add(2, L"STATIC", L"Printing - where the Print dialog and Print Preview start", WS_VISIBLE, 0, hwnd, 24, 204, 510, 20);
-        Add(2, L"STATIC", L"Printer:", WS_VISIBLE, 0, hwnd, 36, 238, 100, 20);
-        g_hPrinter = Add(2, L"COMBOBOX", L"", WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, ID_SET_PRINTER, hwnd, 140, 234, 380, 220);
-        Add(2, L"STATIC", L"Paper:", WS_VISIBLE, 0, hwnd, 36, 274, 100, 20);
-        g_hPaper = Add(2, L"COMBOBOX", L"", WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, ID_SET_PAPER, hwnd, 140, 270, 200, 160);
-        Add(2, L"STATIC", L"Orientation:", WS_VISIBLE, 0, hwnd, 36, 310, 100, 20);
-        g_hOrient = Add(2, L"COMBOBOX", L"", WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, ID_SET_ORIENT, hwnd, 140, 306, 200, 160);
+        // v0.25.21: the entries list has its own date style (the email style above is unchanged).
+        Add(2, L"STATIC", L"Date format in the entries list", WS_VISIBLE | WS_GROUP, 0, hwnd, 24, 188, 510, 20);
+        Add(2, L"BUTTON", L"18 November 2026", WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON, ID_SET_LDATE_LONG, hwnd, 36, 212, 150, 22);
+        Add(2, L"BUTTON", L"18 Nov 2026", WS_VISIBLE | BS_AUTORADIOBUTTON, ID_SET_LDATE_SHORT, hwnd, 190, 212, 150, 22);
+        Add(2, L"BUTTON", L"18/11/2026", WS_VISIBLE | BS_AUTORADIOBUTTON, ID_SET_LDATE_NUM, hwnd, 344, 212, 180, 22);
+        Add(2, L"STATIC", L"Printing - where the Print dialog and Print Preview start", WS_VISIBLE | WS_GROUP, 0, hwnd, 24, 252, 510, 20);
+        Add(2, L"STATIC", L"Printer:", WS_VISIBLE, 0, hwnd, 36, 286, 100, 20);
+        g_hPrinter = Add(2, L"COMBOBOX", L"", WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, ID_SET_PRINTER, hwnd, 140, 282, 380, 220);
+        Add(2, L"STATIC", L"Paper:", WS_VISIBLE, 0, hwnd, 36, 322, 100, 20);
+        g_hPaper = Add(2, L"COMBOBOX", L"", WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, ID_SET_PAPER, hwnd, 140, 318, 200, 160);
+        Add(2, L"STATIC", L"Orientation:", WS_VISIBLE, 0, hwnd, 36, 358, 100, 20);
+        g_hOrient = Add(2, L"COMBOBOX", L"", WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, ID_SET_ORIENT, hwnd, 140, 354, 200, 160);
         Add(2, L"STATIC", L"You can still change anything in the Print dialog. If the saved printer is no longer installed, the Windows "
-                          L"default printer is used. To make a PDF, choose \"Microsoft Print to PDF\" as the printer.", WS_VISIBLE | WS_GROUP, 0, hwnd, 36, 346, 490, 56);
+                          L"default printer is used. To make a PDF, choose \"Microsoft Print to PDF\" as the printer.", WS_VISIBLE | WS_GROUP, 0, hwnd, 36, 394, 490, 56);
         SendMessageW(g_hPrinter, CB_ADDSTRING, 0, (LPARAM)L"Windows default printer");
         g_printerNames = ListInstalledPrinters();
         for (const auto& n : g_printerNames) SendMessageW(g_hPrinter, CB_ADDSTRING, 0, (LPARAM)n.c_str());
@@ -243,6 +258,7 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         SetWindowTextW(g_hSignature, NewlinesToCrlf(w.signature).c_str());
         SetWindowTextW(g_hBackupMin, std::to_wstring(ClampBackupMinutes(g_settings.backupMinutes)).c_str());
         SetWindowTextW(g_hBackupKeep, std::to_wstring(ClampBackupKeep(g_settings.backupKeep)).c_str());
+        SetWindowTextW(g_hHolders, g_settings.holderSuppliers.c_str());
         const int s = ClampOutlierSensitivity(g_settings.outlierSensitivity);
         CheckRadioButton(hwnd, ID_SET_SENS_RELAXED, ID_SET_SENS_STRICT,
             s == 0 ? ID_SET_SENS_RELAXED : (s == 2 ? ID_SET_SENS_STRICT : ID_SET_SENS_NORMAL));
@@ -250,6 +266,8 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         CheckRadioButton(hwnd, ID_SET_TEXT_100, ID_SET_TEXT_150, tp == 125 ? ID_SET_TEXT_125 : (tp == 150 ? ID_SET_TEXT_150 : ID_SET_TEXT_100));
         const int ds = ClampDateStyle(g_settings.dateStyle);
         CheckRadioButton(hwnd, ID_SET_DATE_LONG, ID_SET_DATE_NUM, ds == 1 ? ID_SET_DATE_SHORT : (ds == 2 ? ID_SET_DATE_NUM : ID_SET_DATE_LONG));
+        const int lds = ClampDateStyle(g_settings.listDateStyle);
+        CheckRadioButton(hwnd, ID_SET_LDATE_LONG, ID_SET_LDATE_NUM, lds == 1 ? ID_SET_LDATE_SHORT : (lds == 2 ? ID_SET_LDATE_NUM : ID_SET_LDATE_LONG));
         int printerSel = 0;
         for (size_t k = 0; k < g_printerNames.size(); k++) if (g_printerNames[k] == g_settings.printer) printerSel = (int)k + 1;
         SendMessageW(g_hPrinter, CB_SETCURSEL, printerSel, 0);

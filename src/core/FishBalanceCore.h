@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
 #include <algorithm>
 #include <sstream>
 #include <iomanip>
@@ -40,6 +41,12 @@
 // ---------------------------------------------------------------------------
 // Data model
 // ---------------------------------------------------------------------------
+
+// v0.25.16: what kind of line an entry is, for Sales History (ROADMAP.md). It never changes any total, report,
+// balance or the books - those still count every row. Unset = not classified yet (every entry from before v0.25.16,
+// and new entries until Finalize); Sale; Fee = a handling fee charged to a supplier; Distributed = price 0, product
+// supplied to Jack and passed on to customers. Stored in the .fbd as an optional 11th field (see BuildFbdText).
+enum class LineType : unsigned char { Unset = 0, Sale = 1, Fee = 2, Distributed = 3 };
 
 struct Entry {
     std::wstring supplier;
@@ -63,6 +70,7 @@ struct Entry {
     // Purely a label for checking per-book totals - it never changes any total.
     std::wstring book;
     wchar_t bookType = 0;
+    LineType lineType = LineType::Unset; // v0.25.16
     double Total() const { return kgs * price; }
 };
 
@@ -990,6 +998,7 @@ struct SpeciesStat {
     std::wstring species;
     double kgs = 0, amt = 0;
     double avgPrice = 0, maxPrice = 0, minPrice = 0;
+    double wtdAvgPrice = 0; // v0.25.21: sale price weighted by kg (the simple mean above is kept as well)
 };
 struct SpeciesStatsResult {
     std::vector<SpeciesStat> rows; // sorted by species
@@ -1000,7 +1009,7 @@ inline SpeciesStatsResult ComputeSpeciesStats(const std::vector<Entry>& rawEntri
     const std::vector<Entry> entries = WithCanonicalNames(rawEntries); // v0.17.0
     SpeciesStatsResult result;
     std::vector<std::wstring> keys;
-    std::map<std::wstring, double> kgsSum, amtSum, priceSum, priceMax, priceMin;
+    std::map<std::wstring, double> kgsSum, amtSum, priceSum, priceMax, priceMin, wDollars, wKgs;
     std::map<std::wstring, int> priceCount;
     for (auto& e : entries) {
         const std::wstring& k = e.product;
@@ -1009,16 +1018,27 @@ inline SpeciesStatsResult ComputeSpeciesStats(const std::vector<Entry>& rawEntri
             amtSum[k] = 0;
             priceSum[k] = 0;
             priceCount[k] = 0;
-            priceMax[k] = e.price;
-            priceMin[k] = e.price;
+            priceMax[k] = 0;
+            priceMin[k] = 0;
+            wDollars[k] = 0;
+            wKgs[k] = 0;
             keys.push_back(k);
         }
-        kgsSum[k] += e.kgs;
+        const bool isFee = (e.lineType == LineType::Fee);
+        // v0.25.21 (Jack): Kgs counts sale and distributed rows, not handling fees (a fee is a charge on kilos already
+        // counted in the sale). Total ($) still counts every row so it agrees with the books.
+        if (!isFee) kgsSum[k] += e.kgs;
         amtSum[k] += e.Total();
-        priceSum[k] += e.price;
-        priceCount[k]++;
-        if (e.price > priceMax[k]) priceMax[k] = e.price;
-        if (e.price < priceMin[k]) priceMin[k] = e.price;
+        // Price figures describe real sale prices only: a $0 (distributed) row and a handling fee are not sale prices.
+        if (e.price > 0 && !isFee) {
+            if (priceCount[k] == 0) { priceMax[k] = e.price; priceMin[k] = e.price; }
+            priceSum[k] += e.price;
+            priceCount[k]++;
+            wDollars[k] += e.price * e.kgs;
+            wKgs[k] += e.kgs;
+            if (e.price > priceMax[k]) priceMax[k] = e.price;
+            if (e.price < priceMin[k]) priceMin[k] = e.price;
+        }
     }
     std::sort(keys.begin(), keys.end());
 
@@ -1030,6 +1050,7 @@ inline SpeciesStatsResult ComputeSpeciesStats(const std::vector<Entry>& rawEntri
         row.avgPrice = priceCount[k] > 0 ? priceSum[k] / priceCount[k] : 0;
         row.maxPrice = priceMax[k];
         row.minPrice = priceMin[k];
+        row.wtdAvgPrice = wKgs[k] > 0 ? wDollars[k] / wKgs[k] : 0;
         result.rows.push_back(row);
         result.grandKgs += row.kgs;
         result.grandAmt += row.amt;
@@ -1221,6 +1242,140 @@ inline bool IsNewDateOnSheet(const std::vector<Entry>& entries, const std::wstri
 // boundary - everything from "split into lines" onward, which is where
 // every serious bug in this app has lived, is here and fully testable.
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// v0.25.16: line types (Sale / Handling fee / Distributed) - pure logic, tested in tests/test_line_type.cpp.
+// ---------------------------------------------------------------------------
+inline wchar_t LineTypeToCode(LineType t) {
+    switch (t) {
+        case LineType::Sale: return L'S';
+        case LineType::Fee: return L'F';
+        case LineType::Distributed: return L'D';
+        default: return L'?';
+    }
+}
+inline LineType LineTypeFromCode(wchar_t c) {
+    switch (c) {
+        case L'S': return LineType::Sale;
+        case L'F': return LineType::Fee;
+        case L'D': return LineType::Distributed;
+        default: return LineType::Unset;
+    }
+}
+// Text for a list column / tooltip. Unset reads as empty so existing screens look the same until a row is classified.
+inline const wchar_t* LineTypeLabel(LineType t) {
+    switch (t) {
+        case LineType::Sale: return L"Sale";
+        case LineType::Fee: return L"Handling fee";
+        case LineType::Distributed: return L"Distributed ($0)";
+        default: return L"";
+    }
+}
+// The type an entry has after its price is committed (new or edited): price 0 is Distributed automatically; a row
+// that was Distributed and now has a price goes back to unclassified; anything else keeps what it had.
+inline LineType LineTypeAfterPriceCommit(LineType current, double price) {
+    if (price < 0.00005) return LineType::Distributed;
+    if (current == LineType::Distributed) return LineType::Unset;
+    return current;
+}
+
+// Holder suppliers: suppliers whose rows are reviewed at Finalize because they carry both real sales and handling fees
+// (Jack's "Imports"). The setting is one text value, names separated by semicolons.
+inline std::vector<std::wstring> ParseHolderSuppliers(const std::wstring& text) {
+    std::vector<std::wstring> out;
+    std::wstring cur;
+    auto flush = [&]() {
+        size_t b = 0, e = cur.size();
+        while (b < e && iswspace((wint_t)cur[b])) b++;
+        while (e > b && iswspace((wint_t)cur[e - 1])) e--;
+        if (e > b) out.push_back(cur.substr(b, e - b));
+        cur.clear();
+    };
+    for (wchar_t c : text) {
+        if (c == L';' || c == L'\n' || c == L'\r') flush();
+        else cur.push_back(c);
+    }
+    flush();
+    return out;
+}
+inline std::wstring JoinHolderSuppliers(const std::vector<std::wstring>& v) {
+    std::wstring s;
+    for (const auto& n : v) { if (!s.empty()) s += L"; "; s += n; }
+    return s;
+}
+// A holder-suppliers value as stored in settings.txt: one line (line breaks become semicolons), names trimmed, empty
+// names dropped, at most 20 names and 255 characters each. An empty result means "none".
+inline std::wstring CleanHolderSuppliersText(const std::wstring& text) {
+    std::vector<std::wstring> v = ParseHolderSuppliers(text);
+    std::vector<std::wstring> out;
+    for (auto& n : v) {
+        if (n.size() > 255) n.resize(255); // same bound as a supplier name everywhere else
+        if (out.size() < 20) out.push_back(n);
+    }
+    return JoinHolderSuppliers(out);
+}
+inline bool IsHolderSupplier(const std::wstring& supplier, const std::vector<std::wstring>& holders) {
+    const std::wstring k = GroupKey(supplier);
+    for (const auto& h : holders) if (GroupKey(h) == k) return true;
+    return false;
+}
+
+// Rows to review at Finalize: unclassified, price above 0, supplier is a holder supplier. (Rows already marked by the
+// right-click, and $0 rows, need no review.)
+inline std::vector<size_t> HolderRowsToReview(const std::vector<Entry>& entries, const std::vector<std::wstring>& holders) {
+    std::vector<size_t> out;
+    for (size_t i = 0; i < entries.size(); i++) {
+        const Entry& e = entries[i];
+        if (e.lineType == LineType::Unset && e.price >= 0.00005 && IsHolderSupplier(e.supplier, holders)) out.push_back(i);
+    }
+    return out;
+}
+
+// Which of those rows look like handling fees, so the review can pre-tick them: the row's kg equals the kg of one $0 row,
+// or the total kg of all $0 rows of one supplier, or the total kg of all $0 rows on the sheet. Only a suggestion - the
+// operator confirms every row. Compared in tenths of a kg (kgs has one decimal place).
+inline std::vector<size_t> SuggestFeeRows(const std::vector<Entry>& entries, const std::vector<std::wstring>& holders) {
+    auto tenths = [](double kg) { return (long long)std::llround(kg * 10.0); };
+    std::set<long long> candidates;
+    std::map<std::wstring, long long> perSupplier;
+    long long all = 0;
+    for (const Entry& e : entries) {
+        if (e.price >= 0.00005) continue;
+        const long long t = tenths(e.kgs);
+        if (t <= 0) continue;
+        candidates.insert(t);
+        perSupplier[GroupKey(e.supplier)] += t;
+        all += t;
+    }
+    for (const auto& kv : perSupplier) candidates.insert(kv.second);
+    if (all > 0) candidates.insert(all);
+    std::vector<size_t> out;
+    for (size_t i : HolderRowsToReview(entries, holders)) {
+        const long long t = tenths(entries[i].kgs);
+        if (t > 0 && candidates.count(t)) out.push_back(i);
+    }
+    return out;
+}
+
+// Applies line types when a day is finalized. `reviewedFee` is the set of reviewed holder rows the operator ticked as
+// handling fees, or nullptr when no review was done. With a review, every reviewed holder row becomes Fee (ticked) or
+// Sale (not ticked). Then every still-unclassified row: price 0 -> Distributed; a non-holder supplier -> Sale; a holder
+// row that was never reviewed stays Unset (reported to the caller, never guessed). Returns the number left Unset.
+inline int ApplyFinalizeLineTypes(std::vector<Entry>& entries, const std::vector<std::wstring>& holders,
+                                  const std::set<size_t>* reviewedFee) {
+    if (reviewedFee) {
+        for (size_t i : HolderRowsToReview(entries, holders))
+            entries[i].lineType = reviewedFee->count(i) ? LineType::Fee : LineType::Sale;
+    }
+    int left = 0;
+    for (Entry& e : entries) {
+        if (e.lineType != LineType::Unset) continue;
+        if (e.price < 0.00005) e.lineType = LineType::Distributed;
+        else if (!IsHolderSupplier(e.supplier, holders)) e.lineType = LineType::Sale;
+        else left++;
+    }
+    return left;
+}
 
 // Phase 1 completeness follow-up (2026-09-30, v0.9.50): structured parse
 // diagnostics, requested so a rejected file can show the user something more
@@ -1510,7 +1665,7 @@ inline FbdLoadResult ParseFbdContent(const std::wstring& all) {
             // but a bad number" (InvalidNumericField) as distinct, correctly
             // attributed diagnostics instead of a fixed size>=4 heuristic
             // that could misclassify a wrong-count-and-bad-number row.
-            if (parts.size() != 4 && parts.size() != 6 && parts.size() != 7 && parts.size() != 8 && parts.size() != 10) {
+            if (parts.size() != 4 && parts.size() != 6 && parts.size() != 7 && parts.size() != 8 && parts.size() != 10 && parts.size() != 11) {
                 // Wrong field count (e.g. an embedded '|' from before that
                 // character was blocked at entry time) - can't be safely
                 // reconstructed, and (Phase 1 / F3+F2) is no longer silently
@@ -1555,11 +1710,16 @@ inline FbdLoadResult ParseFbdContent(const std::wstring& all) {
                 if (parts[7].size() <= kMaxKgsExprLength && sr.ok && std::abs(sr.value - kgs) < 0.0005)
                     e.kgsExpr = KgsExprToStore(parts[7]);
             }
-            if (parts.size() == 10) {
+            if (parts.size() == 10 || parts.size() == 11) {
                 // v0.12.0: book name + type. A name that isn't usable is dropped (entry stays
                 // unassigned) rather than refusing the file - it is only a label.
                 e.book = CleanBookName(parts[8]);
                 if (!e.book.empty() && parts[9].size() == 1) e.bookType = CleanBookType(parts[9][0]);
+            }
+            if (parts.size() == 11 && parts[10].size() == 1) {
+                // v0.25.16: line type code (S sale, F fee, D distributed). An unknown code is dropped (the entry
+                // stays unclassified) rather than refusing the file - like the book label, it is only a label.
+                e.lineType = LineTypeFromCode(parts[10][0]);
             }
             // parts.size() == 4 means a file saved before dates/notes
             // existed; parts.size() == 6 means a file saved before the
@@ -1690,8 +1850,10 @@ inline std::wstring BuildFbdText(const FbdSaveState& s) {
         writeLine(e.supplier + L"|" + e.product + L"|" +
                   ToFixed(e.kgs, 4) + L"|" + ToFixed(e.price, 4) + L"|" +
                   e.date + L"|" + e.notes + L"|" + (e.priceFlagged ? L"1" : L"0") +
-                  (e.kgsExpr.empty() && e.book.empty() ? L"" : L"|" + e.kgsExpr) + // 8th field only when Kgs was a sum or there is a book
-                  (e.book.empty() ? L"" : L"|" + e.book + L"|" + std::wstring(1, CleanBookType(e.bookType) ? e.bookType : L'D'))); // 9th/10th: book name + type
+                  (e.kgsExpr.empty() && e.book.empty() && e.lineType == LineType::Unset ? L"" : L"|" + e.kgsExpr) + // 8th field only when Kgs was a sum, there is a book or a line type
+                  (e.book.empty() && e.lineType == LineType::Unset ? L"" : L"|" + e.book + L"|" +
+                      (e.book.empty() ? std::wstring() : std::wstring(1, CleanBookType(e.bookType) ? e.bookType : L'D'))) + // 9th/10th: book name + type (both empty when only a line type is stored)
+                  (e.lineType == LineType::Unset ? L"" : L"|" + std::wstring(1, LineTypeToCode(e.lineType)))); // 11th: line type code (v0.25.16)
     }
     writeLine(L"END");
     return out;
@@ -2277,6 +2439,25 @@ inline std::wstring FormatDateStyle(const SimpleDate& d, int style) {
         return std::to_wstring(d.day) + L" " + m + L" " + std::to_wstring(d.year);
     }
     return FormatLongDate(d);
+}
+
+// v0.25.19: a stored ISO date (YYYY-MM-DD) shown in the entries list and messages in the user's chosen Settings date style
+// (0 = 1 December 2026, 1 = 1 Dec 2026, 2 = 01/12/2026). Anything that is not a valid ISO date is returned unchanged.
+inline std::wstring FormatListDate(const std::wstring& iso, int style) {
+    SimpleDate d;
+    if (!ParseISODate(iso, d)) return iso;
+    return FormatDateStyle(d, style);
+}
+
+// v0.25.33: "Edit > Change Date of All Entries". Sets every entry's date to newIso and returns how many
+// actually changed (rows already on that date are not counted). Nothing else about an entry changes: the
+// outlier check compares a species across the whole sheet, so a new date cannot change any flag.
+inline int RedateAllEntries(std::vector<Entry>& entries, const std::wstring& newIso) {
+    int changed = 0;
+    for (auto& e : entries) {
+        if (e.date != newIso) { e.date = newIso; changed++; }
+    }
+    return changed;
 }
 
 // v0.23.0: the date an email should carry = the sheet's own date (the date picker value on its entries), NOT the

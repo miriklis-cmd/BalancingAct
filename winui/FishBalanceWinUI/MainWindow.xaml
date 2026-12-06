@@ -105,6 +105,8 @@
             </MenuBarItem>
             <MenuBarItem Title="Edit">
                 <MenuFlyoutItem x:Name="UndoDeleteItem" Text="Undo Delete" IsEnabled="False" Click="UndoDelete_Click" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem x:Name="ChangeDateItem" Text="Change Date of All Entries..." Click="ChangeDateOfAll_Click" />
             </MenuBarItem>
             <MenuBarItem x:Name="ToolsMenu" Title="Tools">
                 <MenuFlyoutItem Text="Manage Supplier / Species Names..." Click="ManageNames_Click" />
@@ -335,19 +337,21 @@
                         <ListView.Header>
                             <Grid Background="{ThemeResource HeaderBrush}">
                                 <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="2.5*" />
-                                        <ColumnDefinition Width="1.2*" />
-                                        <ColumnDefinition Width="1.6*" />
+                                        <ColumnDefinition Width="2.3*" />
+                                        <ColumnDefinition Width="1.1*" />
+                                        <ColumnDefinition Width="1.5*" />
+                                        <ColumnDefinition Width="1.3*" />
+                                        <ColumnDefinition Width="1.5*" />
                                         <ColumnDefinition Width="1.4*" />
-                                        <ColumnDefinition Width="1.5*" />
-                                        <ColumnDefinition Width="1.5*" />
-                                </Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.4*" />
+</Grid.ColumnDefinitions>
                                     <Border Grid.Column="0" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Species" HorizontalAlignment="Left" TextWrapping="Wrap" /></Border>
                                     <Border Grid.Column="1" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Kgs" HorizontalAlignment="Right" TextWrapping="Wrap" TextAlignment="Right" /></Border>
                                     <Border Grid.Column="2" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Total ($)" HorizontalAlignment="Right" TextWrapping="Wrap" TextAlignment="Right" /></Border>
                                     <Border Grid.Column="3" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Avg Price" HorizontalAlignment="Right" TextWrapping="Wrap" TextAlignment="Right" /></Border>
-                                    <Border Grid.Column="4" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Highest Price" HorizontalAlignment="Right" TextWrapping="Wrap" TextAlignment="Right" /></Border>
-                                    <Border Grid.Column="5" Padding="16,2" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Lowest Price" HorizontalAlignment="Right" TextWrapping="Wrap" TextAlignment="Right" /></Border>
+                                    <Border Grid.Column="4" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Weighted Avg" HorizontalAlignment="Right" TextWrapping="Wrap" TextAlignment="Right" /></Border>
+                                    <Border Grid.Column="5" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Highest Price" HorizontalAlignment="Right" TextWrapping="Wrap" TextAlignment="Right" /></Border>
+                                    <Border Grid.Column="6" Padding="16,2" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Lowest Price" HorizontalAlignment="Right" TextWrapping="Wrap" TextAlignment="Right" /></Border>
                             </Grid>
                         </ListView.Header>
                         <ListView.ItemContainerStyle>
@@ -403,12 +407,11 @@
                                     Style="{StaticResource AccentButtonStyle}" Click="Add_Click" />
                         </Grid>
 
-                        <!-- Row 2: Date, Notes, Duplicate Entry, Repeat Supplier / Species -->
+                        <!-- Row 2: Date, Notes, Duplicate Entry, Repeat Supplier / Species (the Book box moved to row 3, beside Start Book, v0.25.19) -->
                         <Grid Grid.Row="2" ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="2.45*" />
-                                <ColumnDefinition Width="4.3*" />
-                                <ColumnDefinition Width="2.34*" />
+                                <ColumnDefinition Width="6.64*" />
                                 <ColumnDefinition Width="1.83*" />
                                 <ColumnDefinition Width="2.32*" />
                             </Grid.ColumnDefinitions>
@@ -416,11 +419,9 @@
                                                 HorizontalAlignment="Stretch"
                                                 DateFormat="{}{day.integer(2)}/{month.integer(2)}/{year.full}" />
                             <TextBox x:Name="NotesBox" AutomationProperties.AutomationId="NotesBox" PlaceholderText="Notes" ToolTipService.ToolTip="Notes" MaxLength="4096" Grid.Column="1" KeyDown="Price_KeyDown" TextChanged="Draft_TextChanged" />
-                            <TextBox x:Name="BookBox" AutomationProperties.AutomationId="BookBox" ToolTipService.ToolTip="Book (new entries go in this book)" Grid.Column="2" IsReadOnly="True" Text="(no book)"
-                                     FontWeight="SemiBold" />
-                            <Button x:Name="DuplicateButton" AutomationProperties.AutomationId="DuplicateButton" Content="Duplicate Entry" Grid.Column="3"
+                            <Button x:Name="DuplicateButton" AutomationProperties.AutomationId="DuplicateButton" Content="Duplicate Entry" Grid.Column="2"
                                     VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Click="Duplicate_Click" />
-                            <Button x:Name="RepeatButton" AutomationProperties.AutomationId="RepeatButton" Content="Repeat Supplier / Species" Grid.Column="4"
+                            <Button x:Name="RepeatButton" AutomationProperties.AutomationId="RepeatButton" Content="Repeat Supplier / Species" Grid.Column="3"
                                     VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Click="Repeat_Click" />
                         </Grid>
 
@@ -430,6 +431,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="200" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="260" />
@@ -459,8 +462,10 @@
                                     <TextBlock Text="Start Book..." VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <TextBlock Grid.Column="4" Text="Filter" VerticalAlignment="Center" />
-                            <TextBox x:Name="FilterBox" AutomationProperties.AutomationId="FilterBox" Grid.Column="5" PlaceholderText="Filter entries..."
+                            <TextBox x:Name="BookBox" AutomationProperties.AutomationId="BookBox" ToolTipService.ToolTip="Book (new entries go in this book)" Grid.Column="4" IsReadOnly="True" Text="(no book)"
+                                     FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="6" Text="Filter" VerticalAlignment="Center" />
+                            <TextBox x:Name="FilterBox" AutomationProperties.AutomationId="FilterBox" Grid.Column="7" PlaceholderText="Filter entries..."
                                      KeyDown="FilterBox_KeyDown" TextChanged="Filter_TextChanged" />
                         </Grid>
 
@@ -471,13 +476,14 @@
                                 <Grid Background="{ThemeResource HeaderBrush}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="2.62*" />
-                                        <ColumnDefinition Width="1.86*" />
-                                        <ColumnDefinition Width="1.39*" />
+                                        <ColumnDefinition Width="2.7*" />
+                                        <ColumnDefinition Width="1.2*" />
                                         <ColumnDefinition Width="1.5*" />
-                                        <ColumnDefinition Width="1.38*" />
-                                        <ColumnDefinition Width="2.28*" />
-                                        <ColumnDefinition Width="2.37*" />
-                                        <ColumnDefinition Width="1.6*" />
+                                        <ColumnDefinition Width="1.4*" />
+                                        <ColumnDefinition Width="2.0*" />
+                                        <ColumnDefinition Width="1.7*" />
+                                        <ColumnDefinition Width="1.5*" />
+                                        <ColumnDefinition Width="1.5*" />
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.Column="0" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Supplier" /></Border>
                                     <Border Grid.Column="1" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Species" /></Border>
@@ -486,7 +492,8 @@
                                     <Border Grid.Column="4" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Total" /></Border>
                                     <Border Grid.Column="5" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Date" /></Border>
                                     <Border Grid.Column="6" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Notes" /></Border>
-                                    <Border Grid.Column="7" Padding="16,2" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Book" /></Border>
+                                    <Border Grid.Column="7" Padding="16,2" BorderThickness="0,0,1,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Book" /></Border>
+                                    <Border Grid.Column="8" Padding="16,2" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource LineBrush}"><TextBlock Text="Type" /></Border>
                                 </Grid>
                             </ListView.Header>
                             <ListView.ItemContainerStyle>

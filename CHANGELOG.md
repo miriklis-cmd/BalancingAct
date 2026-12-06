@@ -30,6 +30,77 @@ for prime time (released).
 ### Tooling
 - New `tools\stage0_scan_fbd.ps1`: read-only scan of `.fbd` files (counts, date and kgs/price statistics, hashes; prints no supplier, species, note or per-row price). Not yet run or tested on Windows.
 
+## [0.25.33] - 2026-12-07
+### Added
+- **Edit > Change Date of All Entries...** (both apps): sets every entry on the sheet to one date, for when a day was balanced without changing the Date box. Win32 uses the date shown in the Date box and asks once (count and date, default No); WinUI opens a small dialog with a date picker that starts at the Date box. Blocked on a finalized day. No undo buffer: do it again with the old date. Logic is `RedateAllEntries` in `FishBalanceCore.h` (2 new tests, 392 total). Prices are untouched, so outlier flags cannot change (the check compares across the whole sheet, not by date).
+
+## [0.25.32] - 2026-12-03
+- **Win32 label bars: the 0.25.31 fix did not take effect (Jack's screenshot: bars still the button grey, page one shade lighter).** Likely cause: the page colour was sampled by the first label paint, before the tab had painted, so it read the main window's button-face grey, and the labels were never asked to redraw afterwards. Now: the colour is read from the main window (not the tab's clipped DC), a button-face reading is ignored (it means "tab not painted yet"), and `FixComboBoxFirstPaint` (which already runs after start-up and every resize, after the tab paints) now also asks every label to redraw. With `/paintlog` the log shows the colour found ("TabPageBrush colour RGB(...)"), so if it still fails we will see why. Only `MainWindowLayout.cpp/.h`.
+
+## [0.25.31] - 2026-12-02
+- **Win32: grey bars behind the field labels removed (Jack's request; layout-tidy step 1).** The labels (Supplier, Species, Kgs, Price / kg, Date, Notes, Book:, Filter:, the reconciliation labels and the summary-tab labels) used the default button-face grey, which is a shade darker than the tab page, so each showed as a bar. They now return the tab page's own colour, sampled from the tab control (so it follows the Windows theme), from `WM_CTLCOLORSTATIC`. If the colour cannot be read, the old look is used. The read-only Book box stays grey. Only `main.cpp` (that one handler) and `MainWindowLayout.cpp/.h`. Changes colour only; nothing about paint order or window styles. Easy to revert (remove the handler change).
+
+## Docs note - 2026-12-02 (no version change)
+- Testing.md: the Win32 paint-log and resize checks (0.25.24-0.25.30) ticked on Jack's word that the list and both combo boxes drew properly in the /paintlog run (two file opens and several resizes). ROADMAP "Known problems" rewritten: probably fixed, one clean session, keep watching. The print-line checks (0.25.22, 0.25.23, 0.25.25, 0.25.27) were ticked later the same day after Jack's 4-page PDF showed them right.
+
+## [0.25.30] - 2026-12-02
+- **Win32: entries list blank after opening a file - cause found from Jack's /paintlog.** Opening a file drew the list immediately (the `RDW_UPDATENOW` I added in 0.25.24), and a moment later the tab control behind it repainted the list's rectangle (19,253)-(1901,859) over the top, with nothing asking the list to draw again. Fix: the list is only marked for repainting now (no immediate draw), so Windows paints it after the tab, the same order that already works at start-up and after a resize. In the same log the combo boxes drew correctly (0.25.28 change). The `/paintlog` option stays in.
+
+## [0.25.29] - 2026-12-02
+- **Diagnostic only: opt-in paint log for the Win32 blank-list / broken-combo problem.** Jack reported that opening a file blanks the entries list and that resizing breaks the combo boxes, and three guessed fixes (0.25.24, 0.25.26, 0.25.28) did not hold. This adds a log instead of another guess. Run `FishBalanceManager.exe /paintlog` and the app writes `paintlog.txt` in the data folder (rewritten each run): timestamped paint/erase/size/show messages received by the main window, the tab, the entries list (and its header) and the two combo boxes (and their text-area children), with the pending update rectangle, plus markers from RefreshAll / RefreshEntriesList / LayoutAll / FixComboBoxFirstPaint. It records no entries or names. Without `/paintlog` nothing is subclassed or written. The 0.25.28 combo repaint and 0.25.24 list repaint are still in (not removed yet).
+
+## [0.25.28] - 2026-12-02
+- **Win32: Supplier / Species boxes still broke on resize (Jack's screen recording).** A frame shows the combo's frame and arrow drawn but the text area blank grey until the mouse passes over it. The text area is the combo's child edit control, which the old workaround never touched (it repainted and mouse-moved the combo only). `FixComboBoxFirstPaint` now also mouse-moves each child and does a full `RedrawWindow` including children. Still a best guess; this also runs at start-up. Only `MainWindowLayout.cpp`.
+
+## [0.25.27] - 2026-12-02
+- **Printout:** one line, not two, between the last supplier's Total row and GRAND TOTAL. The black GRAND TOTAL line now sits right on that row's bottom border (over the light grey line) instead of a little below it. If GRAND TOTAL lands on a new page it stays mid-gap as before.
+
+## [0.25.26] - 2026-12-02
+- **Win32: Supplier / Species boxes drawn in pieces after resizing the window (best guess, unconfirmed).** The existing start-up workaround for the combo grey-strip glitch (`FixComboBoxFirstPaint`) now also runs after every resize. With 0.25.25 the entries list stays drawn when resizing, but the two combo boxes broke again. If it still happens, or if dragging the window edge now feels slow or flickery, tell me. Only `main.cpp` (the `WM_SIZE` case).
+
+## [0.25.25] - 2026-12-02
+- **Printout:** a short stray vertical line (the Supplier|Species divider) showed in the gap above GRAND TOTAL, because the rows either side no longer have it. The gap above GRAND TOTAL now leaves it out too. Includes 0.25.24.
+
+## [0.25.24] - 2026-12-02
+- **Win32: entries list not drawn after opening a file (best guess fix, unconfirmed).** Jack saw the list header half-drawn and no rows after opening a file (the Entered Total was right, so the data was loaded), fixed by switching tab and back. The list is now fully repainted once its rows are in, and after each layout. Same family as the known Win32 combo grey-strip repaint glitch; WinUI is not affected. If it still happens, tell me what you did just before. Easy to revert: only `MainWindowLists.cpp` and `MainWindowLayout.cpp`.
+
+## [0.25.23] - 2026-12-02
+- **Printout:** the supplier "<name> Total" rows and the GRAND TOTAL row no longer have the divider between the Supplier and Species columns, so a long supplier name (e.g. "Yumbah Sea Farms Total") can run across it without being cut by a line.
+
+## [0.25.22] - 2026-12-02
+- **Printout (and Print Preview, both apps):** the grey cell lines are a little darker, and the extra horizontal line that ran through the gap between one supplier's Total and the next supplier is gone (the gap and the column lines stay). 0.25.16-0.25.21 were tested on Jack's machine and work.
+
+## [0.25.21] - 2026-12-02
+- **By Species uses real sale prices (Jack's rules).** Average, Highest and Lowest no longer include price-$0 (Distributed) rows or Handling fee rows. **Kgs** now counts sale and distributed rows but not Handling fee rows (so the Sardine example reads 242 kg, not 363). **Total ($)** still counts every row. New **Weighted Avg** column (price weighted by kg) beside the plain Avg, in both apps and in the CSV export. The CSV export's By Species block now uses the same calculation as the screens (it had its own copy). Total Overview and the Debtor/Cash checks are unchanged.
+- **Separate date formats.** Settings has "Date format in emails" and a new "Date format in the entries list" (both apps). The list setting is new (`LISTDATESTYLE`, default `dd/mm/yyyy`); emails keep `DATESTYLE`. 390 tests.
+
+## [0.25.20] - 2026-12-01
+- **Dates follow Settings > Date format in both apps (Jack's request).** Until now the WinUI list always showed dd/mm/yyyy and the Win32 list showed the raw `2026-11-28`; the Settings choice only affected emails. Now the entries list Date column (both apps) and, in WinUI, the finalized banner and the date warnings use the chosen style (`1 December 2026`, `1 Dec 2026` or `01/12/2026`). The setting is relabelled "Date format (lists and emails)". New tested core function `FormatListDate` (387 tests). **Your current style is probably the default (long), so the list will now read `28 November 2026`; pick `01/12/2026` in Settings > Display and printing if you prefer the short form.** The Win32 Date column is wider (150) to fit. Stored dates and files are unchanged.
+- **WinUI entries list column widths:** Species wider (it was cut off, e.g. "School Prawns..."), Notes and Kgs narrower; header and rows kept in step.
+- **Win32 entries list:** the last column (Type) now fills the width that is left, so there is no empty strip before the scrollbar.
+
+## [0.25.19] - 2026-12-01
+- **Both apps: the current-book box moved next to the Start Book button** (Jack's request). It was on the Date / Notes row; it now sits on the toolbar row right after Start Book..., before the Filter. Win32: the label is now just "Book:" and the Notes box takes the freed width; on a narrow window the Filter box shrinks first (to about 150 px) so the book box keeps room. WinUI: the box keeps its name `BookBox`, so nothing that uses it changes; the Date row now runs Date, Notes (wider), Duplicate Entry, Repeat Supplier / Species. Layout only.
+
+## [0.25.18] - 2026-12-01
+- **Win32 build fix:** 0.25.17 failed to compile (`HandlingFeeReviewWindow.h(13): error C2065: 'HWND': undeclared identifier`) because the new header named `HWND` without including `PlatformWin.h`. The header now includes it. No other change.
+
+## [0.25.17] - 2026-12-01
+- **Win32 Finalize Day now has the same "Handling fees?" tick list as WinUI** (Jack, 2026-12-01: he finalizes in either app). New popup `src/forms/HandlingFeeReviewWindow.cpp/.h` (own window class, nested message loop, DPI via `S()`, answers `DM_GETDEFID`, named strings for the `ListView_SetItemText` macro), shown from the Finalize popup after the date is chosen and any "already finalized" question is answered: a tick list of the priced entries from the holder suppliers (default Imports), rows whose kg match the day's $0 rows pre-ticked. Ticked = handling fee, unticked = sale. Cancel returns to the Finalize popup and changes nothing. This replaces the 0.25.16 one-line warning. The popup disables the Finalize popup (never the main window) while it is open.
+- `ExecuteFinalizeDay(date, reviewedFee)` takes the review result; the headless smoke test still calls it without one. Added to `build_msvc.bat` and the integration-test build list.
+- No change to the file format or to any total.
+
+## [0.25.16] - 2026-12-01
+- **Line type (both apps; Jack approved 2026-12-01; for Sales History, nothing else changes).** Every entry can now be a **Sale**, a **Handling fee** or **Distributed ($0)**. It never changes any total, balance, report, CSV or the Debtor/Cash checks - those still count every row exactly as before.
+  - **Price 0 = Distributed** automatically (a row edited from $0 to a price goes back to unclassified).
+  - **Right-click > Mark as handling fee / Mark as sale** on one or several selected rows (both apps; not on a finalized day; $0 rows are left as Distributed). New **Type** column on the entries list (blank = not classified yet).
+  - **Finalize (WinUI):** if the day has priced entries from a "holder supplier" (default **Imports**), a "Handling fees?" list appears first: tick the handling fees, the rest become sales. Rows whose kg equal the day's $0 rows (one row, one supplier's $0 total, or the whole day's $0 total) come pre-ticked as a suggestion. Cancel changes nothing. Then every remaining row is stamped: $0 = Distributed, other suppliers = Sale.
+  - **Finalize (Win32):** in this version only a one-question warning ("saves them as unclassified - Finalize anyway?"); replaced by the same tick list as WinUI in 0.25.17.
+  - **Settings > Backups and flags:** new box "Suppliers to review at Finalize" (both apps; names separated by `;`; default Imports; emptied = no review). Stored as `HOLDERSUPPLIERS=` in `settings.txt`.
+  - **File format:** an optional **11th field** on an entry row (`S`/`F`/`D`), written only when a row is classified. Rows without it are exactly as before, and old files load unchanged. **A file that has been saved by this version with any classified row cannot be opened by v0.25.15 or older** (they reject an 11-field row) - update both apps before opening such files. Format in DATA_FORMATS.md.
+  - Shared logic in `src/core/FishBalanceCore.h` (`LineType`, `LineTypeAfterPriceCommit`, `ParseHolderSuppliers`, `HolderRowsToReview`, `SuggestFeeRows`, `ApplyFinalizeLineTypes`); 16 new tests in `tests/test_line_type.cpp` (386 total).
+  - Not built here (no MSVC/WinUI build in Claude's environment): the screens in `main.cpp`, `src/forms/` and `winui/` were checked by reading and brace/paren balance only. Jack builds and tests (Testing.md "0.25.16 checks").
+
 ## [0.25.15] - 2026-12-01
 - **Kgs is one decimal place, enforced (Jack's rule, both apps).** `ValidateWeightKg` (shared core, used by Add/Edit Entry in Win32 and WinUI and by the `.fbd` loader) now also refuses a Kgs total that is not a whole number of tenths: typing `13.85` shows "Kgs can have only one decimal place (to the nearest 0.1 kg)", and a file with such a row is rejected whole, with the line number (same as every other bad value). The check is on the evaluated total, so `24.5+24.5` and `8*30` are fine and floating-point dust (`0.1+0.2`) is tolerated. Trailing zeros in files (`13.8000`) are fine and the file format is unchanged. **Before installing, run `tools\check_kgs_decimals.ps1` (read-only) to list any existing file with extra decimals.** 6 new tests (370 total).
 - `tools/check_kgs_decimals.ps1`: read-only scan of `C:\BalancingAct\data` (autosave, history, backups, named files) that lists every row whose Kgs has more than one decimal place. Nothing is written or changed.

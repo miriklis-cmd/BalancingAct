@@ -64,6 +64,17 @@ inline std::wstring ReadSetting(const std::wstring& dir, const wchar_t* key) {
     return std::wstring();
 }
 
+// v0.25.16: like ReadSetting, but a key that is missing gives `def` while a key that is present and empty gives an empty
+// string - for a setting where "empty" is a real choice (the holder-suppliers list can be emptied on purpose).
+inline std::wstring ReadSettingOr(const std::wstring& dir, const wchar_t* key, const std::wstring& def) {
+    std::vector<std::wstring> lines;
+    if (!ReadAllLines(dir + L"\\settings.txt", lines)) return def;
+    const std::wstring prefix = std::wstring(key) + L"=";
+    for (const auto& l : lines)
+        if (l.compare(0, prefix.size(), prefix) == 0) return l.substr(prefix.size());
+    return def;
+}
+
 // Sets one key (adding it if missing). Creates settings.txt if it does not exist yet (v0.23.0).
 inline void WriteSetting(const std::wstring& dir, const wchar_t* key, const std::wstring& value) {
     const std::wstring path = dir + L"\\settings.txt";

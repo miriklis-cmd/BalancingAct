@@ -155,6 +155,47 @@ TEST_SUITE("ComputeSpeciesStats") {
     }
 }
 
+TEST_SUITE("ComputeSpeciesStats v0.25.21 rules") {
+    TEST_CASE("sale + distributed kgs count, the fee row's kgs do not; $0 and fee rows stay out of price figures") {
+        std::vector<Entry> entries;
+        Entry sale; sale.supplier = L"A"; sale.product = L"Sardine"; sale.kgs = 121; sale.price = 29;
+        Entry fee;  fee.supplier = L"Imports"; fee.product = L"Sardine"; fee.kgs = 121; fee.price = 1; fee.lineType = LineType::Fee;
+        Entry dist; dist.supplier = L"A"; dist.product = L"Sardine"; dist.kgs = 121; dist.price = 0;
+        entries.push_back(sale); entries.push_back(fee); entries.push_back(dist);
+        auto r = ComputeSpeciesStats(entries);
+        REQUIRE(r.rows.size() == 1);
+        CHECK(r.rows[0].kgs == doctest::Approx(242.0));
+        CHECK(r.rows[0].amt == doctest::Approx(121 * 29 + 121 * 1)); // $ still counts every row
+        CHECK(r.rows[0].avgPrice == doctest::Approx(29.0));
+        CHECK(r.rows[0].wtdAvgPrice == doctest::Approx(29.0));
+        CHECK(r.rows[0].maxPrice == 29);
+        CHECK(r.rows[0].minPrice == 29);
+        CHECK(r.grandKgs == doctest::Approx(242.0));
+    }
+    TEST_CASE("weighted average is by kg and sits beside the plain mean") {
+        std::vector<Entry> entries;
+        Entry a; a.supplier = L"S"; a.product = L"P"; a.kgs = 1000; a.price = 1;
+        Entry b; b.supplier = L"S"; b.product = L"P"; b.kgs = 1;    b.price = 9;
+        entries.push_back(a); entries.push_back(b);
+        auto r = ComputeSpeciesStats(entries);
+        REQUIRE(r.rows.size() == 1);
+        CHECK(r.rows[0].avgPrice == doctest::Approx(5.0));                     // plain mean, as before
+        CHECK(r.rows[0].wtdAvgPrice == doctest::Approx((1000.0 + 9.0) / 1001.0)); // by kg
+    }
+    TEST_CASE("a species with only $0 rows: kgs count, every price figure is 0") {
+        std::vector<Entry> entries;
+        Entry d; d.supplier = L"A"; d.product = L"Free"; d.kgs = 10; d.price = 0;
+        entries.push_back(d);
+        auto r = ComputeSpeciesStats(entries);
+        REQUIRE(r.rows.size() == 1);
+        CHECK(r.rows[0].kgs == 10);
+        CHECK(r.rows[0].avgPrice == 0);
+        CHECK(r.rows[0].wtdAvgPrice == 0);
+        CHECK(r.rows[0].maxPrice == 0);
+        CHECK(r.rows[0].minPrice == 0);
+    }
+}
+
 TEST_SUITE("GatherOtherPricesForSpeciesOnDate") {
     TEST_CASE("only entries matching both product AND date are included") {
         std::vector<Entry> entries;
@@ -534,5 +575,23 @@ TEST_SUITE("FilterEntries - v0.19.0 summary-tab filter") {
         auto r = ComputeGroupedTotals(FilterEntries(Fx(), L"alpha"), true);
         CHECK(r.grandKgs == doctest::Approx(14.0));
         CHECK(r.grandAmt == doctest::Approx(10 * 5 + 4 * 8));
+    }
+}
+
+TEST_SUITE("RedateAllEntries v0.25.33") {
+    TEST_CASE("every row gets the new date and only changed rows are counted") {
+        std::vector<Entry> v(3);
+        v[0].date = L"2026-12-07"; v[1].date = L"2026-12-07"; v[2].date = L"2026-12-05";
+        v[0].price = 5; v[0].kgs = 2;
+        CHECK(RedateAllEntries(v, L"2026-12-05") == 2);
+        for (auto& e : v) CHECK(e.date == L"2026-12-05");
+        CHECK(v[0].Total() == doctest::Approx(10));
+        CHECK(RedateAllEntries(v, L"2026-12-05") == 0);
+    }
+    TEST_CASE("empty sheet and dateless rows") {
+        std::vector<Entry> v;
+        CHECK(RedateAllEntries(v, L"2026-12-05") == 0);
+        v.resize(1);
+        CHECK(RedateAllEntries(v, L"2026-12-05") == 1);
     }
 }

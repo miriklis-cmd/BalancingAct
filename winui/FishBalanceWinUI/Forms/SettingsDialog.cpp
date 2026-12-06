@@ -156,12 +156,20 @@ namespace winrt::FishBalanceWinUI::implementation
         backupPage.Children().Append(rbSens);
         backupPage.Children().Append(note(L"A price is only checked once there are at least 4 other prices for that species on the sheet. "
                                           L"Changing this re-checks every entry on the current sheet straight away."));
+        // v0.25.16: suppliers whose rows are reviewed at Finalize (they carry both real sales and handling fees).
+        auto tbHolders = textBox(before.holderSuppliers, 600);
+        backupPage.Children().Append(label(L"Handling fees (sales history)", 20));
+        backupPage.Children().Append(label(L"Suppliers to review at Finalize (separate names with ;)", 6));
+        backupPage.Children().Append(tbHolders);
+        backupPage.Children().Append(note(L"At Finalize, every priced entry from these suppliers is listed so you can tick the ones that are handling fees. "
+                                          L"Leave it empty to turn the review off."));
 
         // ---- Display & printing ----
         const int tp = ClampTextPercent(before.textPercent);
         auto rbText = radios({ L"Normal", L"Large (125%)", L"Extra large (150%)" }, tp == 125 ? 1 : (tp == 150 ? 2 : 0));
         const int ds = ClampDateStyle(before.dateStyle);
         auto rbDate = radios({ L"18 November 2026", L"18 Nov 2026", L"18/11/2026" }, ds);
+        auto rbListDate = radios({ L"18 November 2026", L"18 Nov 2026", L"18/11/2026" }, ClampDateStyle(before.listDateStyle)); // v0.25.21
         Controls::ComboBox cbPrinter;
         cbPrinter.Header(box_value(L"Printer"));
         cbPrinter.Width(360);
@@ -193,6 +201,8 @@ namespace winrt::FishBalanceWinUI::implementation
         displayPage.Children().Append(note(L"Only the tables change size, as in the Win32 app. The tabs, buttons, entry form and status bar stay as they are."));
         displayPage.Children().Append(label(L"Date format in emails"));
         displayPage.Children().Append(rbDate);
+        displayPage.Children().Append(label(L"Date format in the entries list"));
+        displayPage.Children().Append(rbListDate);
         displayPage.Children().Append(label(L"Printing - where the Print dialog and Print Preview start", 20));
         displayPage.Children().Append(cbPrinter);
         Controls::StackPanel gap4; gap4.Height(8); displayPage.Children().Append(gap4);
@@ -276,9 +286,11 @@ namespace winrt::FishBalanceWinUI::implementation
         now.backupMinutes = ClampBackupMinutes(intOf(nbMinutes, before.backupMinutes));
         now.backupKeep = ClampBackupKeep(intOf(nbKeep, before.backupKeep));
         now.outlierSensitivity = ClampOutlierSensitivity(rbSens.SelectedIndex());
+        now.holderSuppliers = CleanHolderSuppliersText(ToStd(tbHolders.Text()));
         const int ti = rbText.SelectedIndex();
         now.textPercent = ti == 1 ? 125 : (ti == 2 ? 150 : 100);
         now.dateStyle = ClampDateStyle(rbDate.SelectedIndex());
+        now.listDateStyle = ClampDateStyle(rbListDate.SelectedIndex());
         now.startupMode = ClampStartupMode(rbStartup.SelectedIndex());
         const int ps = cbPrinter.SelectedIndex();
         now.printer = (ps >= 1 && static_cast<size_t>(ps - 1) < printers.size()) ? printers[static_cast<size_t>(ps) - 1] : std::wstring();
@@ -296,6 +308,12 @@ namespace winrt::FishBalanceWinUI::implementation
             self->RefreshBooks();
             self->RefreshBreakdown();
             self->RefreshBySpecies();
+        }
+
+        if (now.listDateStyle != before.listDateStyle)
+        {
+            self->RefreshList();   // the Date column and the finalized banner use the new style
+            self->ApplyLockState();
         }
 
         if (now.outlierSensitivity != before.outlierSensitivity)

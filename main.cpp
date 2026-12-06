@@ -81,6 +81,7 @@
 #include "src/services/GmailDraft.h"
 #include "src/forms/SettingsWindow.h"
 #include "src/forms/EmailNotesWindow.h"
+#include "src/forms/HandlingFeeReviewWindow.h"
 
 // v0.24.0: Email Suppliers has already been used for the sheet on screen (asks before a second set; reset when the sheet changes).
 static bool g_emailedThisSheet = false;
@@ -111,7 +112,7 @@ LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
 void ApplyFinalizedLockState();
 void DoFinalizeDay();
 void DoUnfinalizeDay();
-FinalizeOutcome ExecuteFinalizeDay(const std::wstring& date); // v0.9.51 test-automation refactor
+FinalizeOutcome ExecuteFinalizeDay(const std::wstring& date, const std::set<size_t>* reviewedFee = nullptr); // v0.9.51 test-automation refactor; v0.25.17: handling-fee review result
 LRESULT CALLBACK FinalizeWndProc(HWND, UINT, WPARAM, LPARAM);
 void OpenFinalizeDatePrompt();
 
@@ -507,6 +508,7 @@ void MaybeBackupOnTimer() {
 }
 
 void RefreshAll(bool doAutosave) {
+    PaintLogNote(L"RefreshAll begin");
     RefreshEntriesList();
     RefreshCombos();
     RecalcTotals();
@@ -514,6 +516,7 @@ void RefreshAll(bool doAutosave) {
     RefreshBySpeciesList();
     RefreshBreakdownList();
     if (doAutosave) AutosaveNow();
+    PaintLogNote(L"RefreshAll end");
 }
 
 // ---------------------------------------------------------------------------
@@ -617,6 +620,33 @@ static int MoveSelectedRowsToBook(const std::wstring& name, wchar_t type) {
     return moved;
 }
 
+// v0.25.16: right-click > Mark as handling fee / Mark as sale, on every selected row. Only the line type changes (Sales
+// History); no total, balance or report changes. A $0 row is Distributed automatically and is left alone. Returns rows changed.
+static int MarkSelectedRowsLineType(LineType type) {
+    int changed = 0, skipped = 0;
+    for (int row = ListView_GetNextItem(hListEntries, -1, LVNI_SELECTED); row >= 0;
+         row = ListView_GetNextItem(hListEntries, row, LVNI_SELECTED)) {
+        if (row >= (int)g_filteredIndices.size()) continue;
+        int idx = g_filteredIndices[row];
+        if (idx < 0 || idx >= (int)g_entries.size()) continue;
+        Entry& e = g_entries[idx];
+        if (e.price < 0.00005) { skipped++; continue; }
+        if (e.lineType == type) continue;
+        e.lineType = type;
+        changed++;
+    }
+    if (changed > 0) {
+        g_dirty = true;
+        RefreshAll();
+        AutosaveNow();
+    }
+    std::wstring msg = changed == 0 ? std::wstring(L"Nothing changed.")
+        : L"Marked " + std::to_wstring(changed) + (changed == 1 ? L" row" : L" rows") + (type == LineType::Fee ? L" as handling fee." : L" as sale.");
+    if (skipped > 0) msg += L" " + std::to_wstring(skipped) + (skipped == 1 ? L" row at $0 was left as Distributed." : L" rows at $0 were left as Distributed.");
+    if (hStatusBar) SendMessageW(hStatusBar, SB_SETTEXT, 2, (LPARAM)msg.c_str());
+    return changed;
+}
+
 // v0.16.0: the right-click menu on the entries list. `clearFlagRow` = the clicked row is price-flagged (adds "Clear
 // flag"). Shows "Move to book" for the selected rows unless the day is finalized.
 static void ShowEntriesContextMenu(POINT pt, bool offerClearFlag) {
@@ -642,10 +672,18 @@ static void ShowEntriesContextMenu(POINT pt, bool offerClearFlag) {
         AppendMenuW(moveMenu, MF_STRING, ID_MOVE_NONE, L"No book");
         std::wstring title = L"Move " + std::to_wstring(n) + (n == 1 ? L" selected row to book" : L" selected rows to book");
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)moveMenu, title.c_str());
+        // v0.25.16: line type for Sales History (works on every selected row).
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        std::wstring feeTitle = n == 1 ? std::wstring(L"Mark selected row as handling fee") : L"Mark " + std::to_wstring(n) + L" selected rows as handling fee";
+        std::wstring saleTitle = n == 1 ? std::wstring(L"Mark selected row as sale") : L"Mark " + std::to_wstring(n) + L" selected rows as sale";
+        AppendMenuW(menu, MF_STRING, ID_ENTRY_MARK_FEE, feeTitle.c_str());
+        AppendMenuW(menu, MF_STRING, ID_ENTRY_MARK_SALE, saleTitle.c_str());
     }
     UINT cmd = (UINT)TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0, g_hMainWnd, nullptr);
     DestroyMenu(menu); // also destroys the attached submenu
     if (cmd == ID_ENTRY_CLEAR_FLAG) ClearSelectedEntryFlag();
+    else if (cmd == ID_ENTRY_MARK_FEE) MarkSelectedRowsLineType(LineType::Fee);
+    else if (cmd == ID_ENTRY_MARK_SALE) MarkSelectedRowsLineType(LineType::Sale);
     else if (cmd == ID_MOVE_NEW_DEBTOR) { const std::wstring nm = NextBookName(L'D'); MoveSelectedRowsToBook(nm, L'D'); }
     else if (cmd == ID_MOVE_NEW_CASH) { const std::wstring nm = NextBookName(L'C'); MoveSelectedRowsToBook(nm, L'C'); }
     else if (cmd == ID_MOVE_NONE) MoveSelectedRowsToBook(std::wstring(), 0);
@@ -856,6 +894,7 @@ void CommitEntryForm() {
         e.date = date;
         e.notes = notes;
         e.priceFlagged = priceFlagged;
+        e.lineType = LineTypeAfterPriceCommit(e.lineType, price); // v0.25.16
         g_editIndex = -1;
         SetWindowTextW(hBtnAdd, L"Add Entry");
     } else {
@@ -871,6 +910,7 @@ void CommitEntryForm() {
         e.priceFlagged = priceFlagged;
         e.book = g_currentBook;         // v0.12.0: goes into whichever book is current
         e.bookType = g_currentBookType; // (an edit of an existing row leaves its book alone)
+        e.lineType = LineTypeAfterPriceCommit(LineType::Unset, price); // v0.25.16: price 0 = Distributed, otherwise classified at Finalize
         g_entries.push_back(e);
     }
 
@@ -1045,6 +1085,43 @@ void UndoDelete() {
     if (g_hEditMenu) EnableMenuItem(g_hEditMenu, ID_EDIT_UNDO_DELETE, MF_BYCOMMAND | MF_GRAYED);
     if (g_editIndex != -1) CancelEdit();
     RefreshAll();
+}
+
+// v0.25.33 (Jack, 2026-12-07): "forgot to change the date to Saturday, 94 entries". Sets every row on the
+// sheet to the date currently shown in the Date box. One confirmation that names the date and the count.
+// No undo buffer: doing it again with the old date puts it back. Blocked on a finalized day like every edit.
+void ChangeDateOfAllEntries() {
+    if (!g_finalizedDate.empty()) {
+        MessageBoxW(g_hMainWnd, L"This day is finalized - un-finalize it first.", L"Change Date", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    if (g_entries.empty()) {
+        MessageBoxW(g_hMainWnd, L"There are no entries on the sheet.", L"Change Date", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    SYSTEMTIME dtpVal{};
+    DateTime_GetSystemtime(hDtpDate, &dtpVal);
+    std::wstring newIso = FormatDateISO(dtpVal);
+    SimpleDate sd{};
+    std::wstring shown = newIso;
+    if (ParseISODate(newIso, sd)) shown = FormatDateStyle(sd, 0);
+    int wouldChange = 0;
+    for (const auto& e : g_entries) if (e.date != newIso) wouldChange++;
+    if (wouldChange == 0) {
+        MessageBoxW(g_hMainWnd, (L"Every entry is already dated " + shown + L".").c_str(), L"Change Date", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    std::wstring msg = L"Set the date of " + std::to_wstring(wouldChange) + L" of " + std::to_wstring(g_entries.size()) +
+        L" entries to " + shown + L"?\n\nThis is the date in the Date box on the Data Entry tab. To put them back, set the Date box "
+        L"to the old date and do this again.";
+    if (MessageBoxW(g_hMainWnd, msg.c_str(), L"Change Date of All Entries", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
+    if (g_editIndex != -1) CancelEdit();
+    int n = RedateAllEntries(g_entries, newIso);
+    g_allowMixedDatesThisSession = false;
+    g_dirty = true;
+    RefreshAll();
+    std::wstring done = L"Changed the date of " + std::to_wstring(n) + L" entries to " + shown + L".";
+    MessageBoxW(g_hMainWnd, done.c_str(), L"Change Date", MB_OK | MB_ICONINFORMATION);
 }
 
 // Resets the entry form back to "add new" mode and clears it.
@@ -1548,7 +1625,10 @@ void DoUnfinalizeDay() {
 // persistence coordination. Also callable directly by the headless
 // end-to-end smoke test (Phase 1 item 6) to finalize a day without going
 // through the Finalize Day popup window at all.
-FinalizeOutcome ExecuteFinalizeDay(const std::wstring& date) {
+FinalizeOutcome ExecuteFinalizeDay(const std::wstring& date, const std::set<size_t>* reviewedFee) {
+    // v0.25.16: classify the day's lines: reviewed holder rows = Fee (ticked) or Sale; price 0 = Distributed; other suppliers = Sale.
+    // With no review (the headless smoke test) a holder row stays unclassified. See FinalizeWndProc for the review itself.
+    ApplyFinalizeLineTypes(g_entries, ParseHolderSuppliers(g_settings.holderSuppliers), reviewedFee);
     std::wstring dir = HistoryDir();
     CreateDirectoryW(dir.c_str(), nullptr);
     std::wstring path = dir + L"\\" + date + L".fbd";
@@ -1632,7 +1712,24 @@ LRESULT CALLBACK FinalizeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     return 0;
             }
 
-            FinalizeOutcome outcome = ExecuteFinalizeDay(date);
+            // v0.25.17: review the priced entries of the holder suppliers (default Imports) so handling fees are not mistaken for
+            // sales in Sales History - same list as the WinUI app. Ticked = handling fee, unticked = sale; rows whose kg match the
+            // day's $0 rows come pre-ticked. Cancel stays in this popup and changes nothing.
+            std::set<size_t> reviewedFee;
+            bool reviewed = false;
+            {
+                const std::vector<std::wstring> holders = ParseHolderSuppliers(g_settings.holderSuppliers);
+                const std::vector<size_t> pending = HolderRowsToReview(g_entries, holders);
+                if (!pending.empty()) {
+                    const std::vector<size_t> sug = SuggestFeeRows(g_entries, holders);
+                    const std::set<size_t> suggested(sug.begin(), sug.end());
+                    if (!ShowHandlingFeeReview(hwnd, g_entries, pending, suggested, JoinHolderSuppliers(holders), reviewedFee))
+                        return 0;
+                    reviewed = true;
+                }
+            }
+
+            FinalizeOutcome outcome = ExecuteFinalizeDay(date, reviewed ? &reviewedFee : nullptr);
             if (outcome.kind == FinalizeResultKind::HistoryWriteFailed) {
                 MessageBoxW(hwnd, outcome.message.c_str(), L"Error", MB_OK | MB_ICONERROR);
                 return 0;
@@ -2085,7 +2182,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         hBtnDuplicateSupSpec = MakeControl(L"BUTTON", L"Duplicate Supplier && Species", WS_VISIBLE | WS_TABSTOP, ID_BTN_DUPLICATE_SUPSPEC, hwnd);
 
         hBtnStartBook = MakeControl(L"BUTTON", L"Start Book...", WS_VISIBLE | WS_TABSTOP, ID_BTN_START_BOOK, hwnd);
-        hLblBookCur = MakeControl(L"STATIC", L"Book (new entries go in this book)", WS_VISIBLE, 0, hwnd);
+        hLblBookCur = MakeControl(L"STATIC", L"Book:", WS_VISIBLE, 0, hwnd); // v0.25.19: beside Start Book (the box says which book new entries go in)
         hEditBookCur = MakeControl(L"EDIT", L"(no book)", WS_VISIBLE | WS_BORDER | ES_READONLY, 0, hwnd);
 
         hLblDate = MakeControl(L"STATIC", L"Date", WS_VISIBLE, 0, hwnd);
@@ -2118,9 +2215,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         AddColumn(hListEntries, 2, L"Kgs", 80);
         AddColumn(hListEntries, 3, L"Price ($/kg)", 115);
         AddColumn(hListEntries, 4, L"Total ($)", 125);
-        AddColumn(hListEntries, 5, L"Date", 110);
+        AddColumn(hListEntries, 5, L"Date", 150); // v0.25.19: wide enough for "28 November 2026"
         AddColumn(hListEntries, 6, L"Notes", 160);
         AddColumn(hListEntries, 7, L"Book", 110); // v0.12.0
+        AddColumn(hListEntries, 8, L"Type", 120); // v0.25.16 line type
 
         hGrpRecon = MakeControl(L"BUTTON", L"Reconciliation (checks Debtor + Cash against entries above)", WS_VISIBLE | BS_GROUPBOX, 0, hwnd);
         hLblDebtor = MakeControl(L"STATIC", L"Debtor amount(s):", WS_VISIBLE, 0, hwnd);
@@ -2192,8 +2290,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         AddColumn(hListBySpecies, 1, L"Kgs", 90);
         AddColumn(hListBySpecies, 2, L"Total ($)", 100);
         AddColumn(hListBySpecies, 3, L"Avg Price", 100);
-        AddColumn(hListBySpecies, 4, L"Highest Price", 110);
-        AddColumn(hListBySpecies, 5, L"Lowest Price", 110);
+        AddColumn(hListBySpecies, 4, L"Weighted Avg", 110); // v0.25.21: by kg
+        AddColumn(hListBySpecies, 5, L"Highest Price", 110);
+        AddColumn(hListBySpecies, 6, L"Lowest Price", 110);
 
         AddButtonGlyphIcon(hBtnDelete, L'\uE74D', RGB(196, 43, 28));  // trash
         AddButtonGlyphIcon(hBtnEdit, L'\uE70F', RGB(0, 95, 184));     // pencil
@@ -2422,16 +2521,24 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
     case WM_SIZE:
         LayoutAll(hwnd);
+        if (wParam != SIZE_MINIMIZED) FixComboBoxFirstPaint(); // v0.25.26: the combo grey-strip glitch also came back after a resize; same synthetic-mouse-move workaround as at start-up
         return 0;
 
     case WM_CTLCOLORSTATIC: {
         HWND hCtl = (HWND)lParam;
+        // v0.25.31: labels take the tab page colour instead of button face (no grey bars). The read-only Book box (an EDIT, which
+        // also arrives here) keeps its grey look. If the tab colour is not known yet, everything falls back to the old look.
+        HBRUSH pageBrush = (hCtl == hEditBookCur) ? nullptr : TabPageBrush();
         if (hCtl == hLblDiff || hCtl == hLblStatus || hCtl == hLblOvDiff) {
             HDC hdc = (HDC)wParam;
             bool ok = (hCtl == hLblDiff || hCtl == hLblStatus) ? g_diffOk : g_ovDiffOk;
             SetBkMode(hdc, TRANSPARENT);
             SetTextColor(hdc, ok ? RGB(0, 128, 0) : RGB(200, 0, 0));
-            return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
+            return (LRESULT)(pageBrush ? pageBrush : GetSysColorBrush(COLOR_BTNFACE));
+        }
+        if (pageBrush) {
+            SetBkMode((HDC)wParam, TRANSPARENT);
+            return (LRESULT)pageBrush;
         }
         break;
     }
@@ -2709,6 +2816,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case ID_FILE_EMAIL_SUPPLIERS:
         case ID_BTN_EMAIL_SUPPLIERS: DoEmailSuppliers(); return 0;
         case ID_EDIT_UNDO_DELETE: UndoDelete(); return 0;
+        case ID_EDIT_CHANGE_DATE: ChangeDateOfAllEntries(); return 0;
         case ID_TOOLS_MANAGE_NAMES: OpenManageNamesWindow(); return 0;
         case ID_TOOLS_SETTINGS: OpenSettingsWindow(); return 0;
         case ID_FILE_EXIT: DestroyWindow(hwnd); return 0;
@@ -2822,6 +2930,8 @@ HWND CreateFishBalanceMainWindow(HINSTANCE hInstance, int nCmdShow) {
 
     g_hEditMenu = CreatePopupMenu();
     AppendMenuW(g_hEditMenu, MF_STRING | MF_GRAYED, ID_EDIT_UNDO_DELETE, L"&Undo Delete");
+    AppendMenuW(g_hEditMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(g_hEditMenu, MF_STRING, ID_EDIT_CHANGE_DATE, L"Change &Date of All Entries...");
     AppendMenuW(hMenu, MF_POPUP, (UINT_PTR)g_hEditMenu, L"&Edit");
 
     HMENU hToolsMenu = CreatePopupMenu();
@@ -2837,6 +2947,7 @@ HWND CreateFishBalanceMainWindow(HINSTANCE hInstance, int nCmdShow) {
     HWND hwnd = CreateWindowExW(0, L"FishBalanceMainWindow", L"Fish Balance Manager",
         WS_OVERLAPPEDWINDOW, g_settings.x, g_settings.y, g_settings.w, g_settings.h,
         nullptr, hMenu, hInstance, nullptr);
+    PaintLogInit(hwnd); // v0.25.29: only does anything with /paintlog on the command line
 
     ShowWindow(hwnd, g_settings.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
     UpdateWindow(hwnd);

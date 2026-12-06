@@ -49,6 +49,9 @@ understood:
   the app (entries list, all report tabs, print output, CSV export,
   emails). This is a stated business convention — the operator doesn't
   weigh to finer precision than 0.1kg.
+- **Finalize is one complete authoritative day (Jack, 2026-12-01).** All-or-nothing; one PC finalizes a given trading day; the date chosen at Finalize is the trading day; a correction is Un-finalize, edit, Re-finalize of the whole day, never a partial or merged finalize. Un-finalize does not touch `history\<date>.fbd`; a re-finalize replaces it after one Yes/No question.
+- **Sales History rules (Jack, 2026-12-01; the screen is not built yet).** Price 0 means product supplied to Jack and distributed to customers: never in price figures (average, highest, lowest, graph). Handling fees are not sales. A name that is a mixed or combined lot (for example a name ending in "x", "mix", or two species sold together at one price) never counts toward any single species' price, but always counts in a supplier's dollars and kg. Data starts when the app goes into production; test sheets are chosen out by hand. Detail: ROADMAP.md and POSTGRES_INTEGRATION_PROPOSAL.md section 13.
+- **Line type (v0.25.16, Sales History only).** An entry is a Sale, a Handling fee (charged to a supplier, usually under a holder supplier such as Imports) or Distributed ($0: product supplied to Jack and passed to customers for nothing). It never changes any total, balance or report: the books and the Debtor/Cash checks still count every row. Price 0 is Distributed automatically; the others are set by right-click or at Finalize.
 - **Weight (Kg) is also RECORDED to one decimal place (Jack, 2026-12-01, v0.25.15).** Entry refuses a Kgs total
   with more than one decimal place, and a `.fbd` file with such a row is rejected whole and reported (line number),
   like any other invalid value. The rule applies to the evaluated total, so `24.5+24.5` and `8*30` are fine.
@@ -233,6 +236,14 @@ understood:
   rather than a "what did we effectively pay per kg overall" one. If a
   weighted average is ever wanted, it should be added as an additional
   column, not a replacement — both are legitimate but different metrics.
+- **By Species rules (Jack, 2026-12-02, v0.25.21).** Avg, Weighted Avg
+  (price weighted by kg), Highest and Lowest use real sale prices only: a
+  price-0 (Distributed) row and a Handling fee row are left out. **Kgs**
+  counts sale and distributed rows but not Handling fee rows (a fee is a
+  charge on kilos already in the sale). **Total ($)** still counts every
+  row so it agrees with the books. A fee row only stops counting once it
+  is marked as a Handling fee (right-click, or at Finalize). Total Overview
+  and the Debtor/Cash checks are unchanged and still count every row.
 - These per-species price stats intentionally do **not** appear on the
   Total Overview tab (grouped by supplier) — average/highest/lowest price
   across a supplier's mixed species wouldn't be a meaningful figure.
@@ -305,8 +316,8 @@ understood:
 - **A finalized day is written to `history\<date>.fbd`** — a permanent
   record, separate from the rolling, pruned `backups\` safety-net
   snapshots (see DATA_FORMATS.md). This is also the single, predictable,
-  enumerable convention the Bucket C SQLite ingestion plan
-  (NETWORK_ARCHITECTURE.md) and the future Price History feature both
+  enumerable convention the PostgreSQL ingestion plan
+  (POSTGRES_INTEGRATION_PROPOSAL.md; NETWORK_ARCHITECTURE.md) and the future Price History feature both
   need for "which files count as history."
 - **The history write is what actually locks the day in; syncing the
   working file is a checked, honestly-reported second step (Phase 1 / F9,

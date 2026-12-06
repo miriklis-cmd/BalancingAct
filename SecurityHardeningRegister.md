@@ -432,6 +432,12 @@ project's audience is Internal (checked 2026-11-20), so the refresh token does n
   version. Sequenced as part of Bucket C in ROADMAP.md, after the
   current single-machine app reaches its "done" state.
 
+## v0.25.16 line type and PostgreSQL design (2026-12-01)
+
+- **New `.fbd` field (11th, line type):** read like the book label - a single letter S/F/D, anything else is ignored (the row stays unclassified) rather than trusted or used to refuse the file; a row with 12 or more fields is still rejected whole. It never reaches a total, a path or an email.
+- **New setting `HOLDERSUPPLIERS`:** cleaned to one line, at most 20 names of 255 characters, before it is stored or used; it is only compared to supplier names, never used as a path or command.
+- **PostgreSQL (design only, nothing built or run):** the security design (separate test/live databases and roles, no default privileges, runtime role without UPDATE, no secrets in source or Git, access through the existing Tailscale/SSH arrangement with no changes to shared server settings, credentials outside the shared data folder) is in `POSTGRES_INTEGRATION_PROPOSAL.md`. Add register items here when any of it is implemented.
+
 ## Process note
 
 Every new feature that constructs a file path, reads external input

@@ -158,22 +158,25 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
         }
     };
 
-    // v0.25.14: light grey cell borders. Vertical lines sit just left of each column's text (and at the right edge);
+    // v0.25.14: light grey cell borders (v0.25.22: a little darker, 200 -> 165). Vertical lines sit just left of each column's text (and at the right edge);
     // gridV draws them for the band y0..y1, and a row also gets a line under it. The black header / GRAND TOTAL lines and
-    // the grey line between suppliers are drawn separately and are unchanged.
+    // the supplier gap has no line of its own any more (v0.25.22).
     const int gridPad = MulDiv(4, dpiX, 96);
-    auto gridV = [&](int y0, int y1) {
-        UniquePen gp(CreatePen(PS_SOLID, 1, RGB(200, 200, 200)));
+    // joinSupplierCol (v0.25.22): leave out the line between Supplier and Species, so a long "<name> Total" label can run across it.
+    auto gridV = [&](int y0, int y1, bool joinSupplierCol) {
+        UniquePen gp(CreatePen(PS_SOLID, 1, RGB(165, 165, 165)));
         if (!gp || y1 <= y0) return;
         ScopedSelect selGrid(curDC.get(), gp.get());
         const int xs[] = { marginX - gridPad, colSpeciesX - gridPad, colPriceX - gridPad, colKgsX - gridPad, colTotalX - gridPad, rightEdge };
-        for (int x : xs) {
+        for (int xi = 0; xi < 6; xi++) {
+            if (joinSupplierCol && xi == 1) continue;
+            const int x = xs[xi];
             MoveToEx(curDC.get(), x, y0, nullptr);
             LineTo(curDC.get(), x, y1);
         }
     };
     auto gridH = [&](int yy) {
-        UniquePen gp(CreatePen(PS_SOLID, 1, RGB(200, 200, 200)));
+        UniquePen gp(CreatePen(PS_SOLID, 1, RGB(165, 165, 165)));
         if (!gp) return;
         ScopedSelect selGrid(curDC.get(), gp.get());
         MoveToEx(curDC.get(), marginX - gridPad, yy, nullptr);
@@ -183,7 +186,7 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
     auto drawHeaderRow = [&]() {
         const int headerTop = y;
         gridH(headerTop);
-        gridV(headerTop, headerTop + lineHeight + lineHeight / 2);
+        gridV(headerTop, headerTop + lineHeight + lineHeight / 2, false);
         ScopedSelect selFont(curDC.get(), hFontBold.get());
         TextOutW(curDC.get(), colSupplierX, y, L"Supplier", 8);
         TextOutW(curDC.get(), colSpeciesX, y, L"Species", 7);
@@ -364,7 +367,7 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
         TextOutW(curDC.get(), colKgsX, y, kgsS.c_str(), (int)kgsS.size());
         std::wstring amtS = FormatMoney(amt);
         TextOutW(curDC.get(), colTotalX, y, amtS.c_str(), (int)amtS.size());
-        gridV(y, y + lineHeight);
+        gridV(y, y + lineHeight, !supplierCol.empty()); // a "<name> Total" / GRAND TOTAL row has no Supplier|Species divider
         gridH(y + lineHeight - 1);
         y += lineHeight;
     };
@@ -378,17 +381,12 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
             if (failed || out.pageCapHit) break;
             ensureSpace(lineHeight * 2 + supplierGap);
             if (failed || out.pageCapHit) break;
-            if (y > contentTopY) { // v0.12.6: a hairline and a small gap between suppliers (not under the column header)
+            if (y > contentTopY) { // v0.12.6: a small gap between suppliers (not under the column header)
+                // v0.25.22: just the gap - the extra horizontal line that used to run through it is gone (the row
+                // above already has its own bottom border); the column lines carry on through the gap.
                 const int gapTop = y;
-                y += supplierGap / 2;
-                UniquePen rule(CreatePen(PS_SOLID, 1, RGB(170, 170, 170)));
-                if (rule) {
-                    ScopedSelect selRule(curDC.get(), rule.get());
-                    MoveToEx(curDC.get(), marginX, y, nullptr);
-                    LineTo(curDC.get(), rightEdge, y);
-                }
-                y += supplierGap - supplierGap / 2;
-                gridV(gapTop, y);
+                y += supplierGap;
+                gridV(gapTop, y, false);
             }
             curSupplier = sg.supplier;
             needSupplierLabel = true;
@@ -414,15 +412,19 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
             ensureSpace(lineHeight * 2);
             if (!failed && !out.pageCapHit) {
                 const int gtTop = y;
-                y += supplierGap / 2;
+                // v0.25.27: the black GRAND TOTAL line sits exactly on the last supplier Total row's bottom border (drawing over
+                // its light grey one), so there is a single line there instead of a grey one and a black one a little apart.
+                // On a fresh page (the GRAND TOTAL moved to a new page) it stays in the middle of the gap as before.
+                const bool freshPage = (y <= contentTopY);
+                const int ruleY = freshPage ? gtTop + supplierGap / 2 : gtTop - 1;
                 UniquePen pen2(CreatePen(PS_SOLID, 1, RGB(0, 0, 0)));
                 if (pen2) {
                     ScopedSelect selPen(curDC.get(), pen2.get());
-                    MoveToEx(curDC.get(), marginX, y, nullptr);
-                    LineTo(curDC.get(), rightEdge, y);
+                    MoveToEx(curDC.get(), marginX - gridPad, ruleY, nullptr);
+                    LineTo(curDC.get(), rightEdge, ruleY);
                 }
-                y += lineHeight / 2;
-                gridV(gtTop, y);
+                y += supplierGap / 2 + lineHeight / 2;
+                gridV(gtTop, y, true); // v0.25.25: same as the GRAND TOTAL row below it, so no stray Supplier|Species stub in the gap
                 drawRow(L"GRAND TOTAL", L"", L"", grandKgs, grandAmt, true);
             }
         }
