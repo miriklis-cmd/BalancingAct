@@ -5,6 +5,7 @@
 #include "src/core/FishBalanceCore.h"
 #include "src/core/NameMaster.h"   // master Supplier/Species lists with aliases (names.txt) - shared with the Win32 app
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -77,6 +78,8 @@ namespace winrt::FishBalanceWinUI::implementation
                                         Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& e);
         void Print_Click(Windows::Foundation::IInspectable const& sender,
                          Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void ChangeDateOfAll_Click(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        winrt::fire_and_forget ChangeDateOfAll();
         void ManageNames_Click(Windows::Foundation::IInspectable const& sender,
                                Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void EmailAll_Click(Windows::Foundation::IInspectable const& sender,
@@ -106,7 +109,7 @@ namespace winrt::FishBalanceWinUI::implementation
         void ApplyLockState();
         void WriteSnapshot(const wchar_t* label);
         winrt::fire_and_forget ShowFinalizeDialog();
-        void FinalizeNow(const std::wstring& date);
+        void FinalizeNow(const std::wstring& date, const std::set<size_t>* reviewedFee = nullptr);
         void UnfinalizeNow();
         void StartNewSheet();
         void DoSave(bool saveAs);
@@ -145,6 +148,7 @@ namespace winrt::FishBalanceWinUI::implementation
         void Recalculate();
         int RealIndexOfSelection();
         void MoveSelectedRowsToBook(const std::wstring& name, wchar_t type);
+        void MarkSelectedRowsLineType(LineType type); // v0.25.16
 
         std::vector<Entry> m_entries;   // the day's sheet - same Entry type as the Win32 app
         std::wstring m_currentBook;     // book new entries go into (empty = none)

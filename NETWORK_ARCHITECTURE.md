@@ -40,25 +40,23 @@ no lost product, no wrong price, no wrong supplier attribution.
   close/handoff - the share always holds the authoritative version, but
   per-keystroke writes stay fast and local, never hitting the network
   directly.
-- **The price database is a separate, derived, disposable reporting layer** (see ROADMAP.md Bucket C item 6 and the
-  2026-11-04 decision): a **networked PostgreSQL** database, not a per-machine SQLite replica. (The earlier design here
-  was SQLite with a local read-only replica on each machine, because SQLite is unreliable over network file systems.
-  A server database removes that problem, so the replica idea is dropped.) The `.fbd` files stay the only source of
-  truth; the database is filled by ingesting each finalized day-file (reusing `ParseFbdContent` - no new parsing
-  logic) and can always be thrown away and rebuilt. Ingest never blocks or fails a Finalize. Single writer, one
-  transaction per date. Still open: where it runs (not the old domain controller), libpq vs ODBC, credentials, backups.
-- **Proposed refinement, not yet confirmed by Jack**: re-run the same
-  ingestion (delete + re-insert that date's rows) whenever a *past* day's
-  file is saved again, not just at the original finalization moment -
-  this handles the "ran the paper/spreadsheet fallback, imported
-  corrections later" workflow discussed earlier for free, using the
-  exact same mechanism rather than needing to detect "is this a
-  correction" specially.
-- **Proposed addition, not yet confirmed**: a manual "Tools > Rebuild
-  Price History Database" command that wipes and re-ingests every
-  day-file found in the history folder - covers first-time setup
-  (ingesting Jack's existing historical files), recovery if the PostgreSQL
-  database is ever lost/corrupted, and general peace of mind.
+- **The price database is a separate, derived, disposable reporting layer** (ROADMAP.md Bucket C item 6; the 2026-11-04 decision,
+  since refined). It is a **networked PostgreSQL** database on the Dell (shared with BinTracker's future needs), not a
+  per-machine SQLite replica. **The current design is `POSTGRES_INTEGRATION_PROPOSAL.md` (revision 3d) - read that, not this
+  paragraph, before building anything.** In short: the `.fbd` files stay the only source of truth and PostgreSQL can always be
+  thrown away and rebuilt; Finalize never depends on PostgreSQL; `fbm_test` and `fbm_live` are separate databases with their
+  own roles; one designated ingestion process writes (not enforced by the database); ingest reuses `ParseFbdContent` and
+  never deletes; any removal of a day is an attended, gated, logged reconciliation step; the first load into `fbm_live` is
+  from a manifest Jack approves by hand. What Sales History needs from the data (line types, mixed lots, names) is
+  section 13 of that proposal.
+- **Finalize business rule (Jack, 2026-12-01):** all-or-nothing; one PC finalizes a given trading day; the operator-selected
+  Finalize date is the trading day; a correction is Unfinalize -> edit -> Re-finalize of the whole day; one authoritative
+  finalized file per day. Collisions between differing copies are detected and reported, never merged automatically.
+- **Superseded earlier ideas (kept here so they are not rebuilt by mistake):** (1) "re-run the ingestion whenever a past
+  day's file is saved again, delete + re-insert that date" - replaced by the attended reconciliation above, because an
+  automatic delete can remove good data; (2) "Tools > Rebuild Price History Database wipes and re-ingests every file in
+  history\" - replaced by the approved first-load manifest and the gated reconcile command (test files live in `history\`
+  too, so "everything in the folder" is not the right set).
 
 ## Multi-machine access: single writer, unlimited concurrent readers
 
@@ -100,8 +98,8 @@ no lost product, no wrong price, no wrong supplier attribution.
   once. This means the "one writer, many readers" pattern is sufficient;
   a full concurrent-write/merge system was considered and explicitly not
   needed.
-- **Why this makes the SQLite hybrid trustworthy, not just the live
-  view**: because there's never more than one active writer, whatever's
+- **Why this makes the database hybrid trustworthy, not just the live
+  view** (written when the database was planned as SQLite; the reasoning is the same for PostgreSQL): because there's never more than one active writer, whatever's
   on the share at day-finalization time is guaranteed to be the genuine,
   fully-corrected version of the day - not a stale snapshot from a
   machine that happened to close first. This was a real, initially

@@ -24,7 +24,7 @@ The split is staged (ROADMAP.md "Where we are"); code not yet moved still lives 
 
 ## Windows in the app
 
-There are seven top-level windows, each with its own `WndProc`. The main window and the Finalize popup are in
+There are eight top-level windows, each with its own `WndProc`. The main window and the Finalize popup are in
 `main.cpp`; Manage Names and Print Preview moved to `src/forms/` in v0.10.6, the Breakdown drill-down popup (v0.12.6), Settings and the Email notes dialog (v0.24.0) are in `src/forms/` too:
 
 1. **Main window** (`WndProc`) — the tabbed interface (Data Entry, Total
@@ -53,6 +53,7 @@ There are seven top-level windows, each with its own `WndProc`. The main window 
 7. **Email notes dialog** (`src/forms/EmailNotesWindow.cpp`, v0.24.0) - `ShowEmailNotesDialog(data, notes)` returns
    `Cancel`, `Skip` or `Create`. Own window class, disables the owner, runs a nested message loop with `IsDialogMessage`.
    Control IDs `ID_NOTES_*` are in `ControlIds.h`. The WinUI edition builds its own dialog in code in `DoEmailSuppliers`.
+8. **Handling fees review** (`src/forms/HandlingFeeReviewWindow.cpp`, v0.25.17) - `ShowHandlingFeeReview(owner, entries, rows, suggested, holderNames, ticked)`, shown by the Finalize popup. Same lifecycle as the Email notes dialog with one difference: it disables and re-enables its **owner (the Finalize popup)**, never the main window, because the main window is already disabled by the Finalize popup and must stay so. A list view with check boxes (`LVS_EX_CHECKBOXES`; set a check state only AFTER the row is inserted), answers `DM_GETDEFID`. The WinUI edition does the same with a `ContentDialog` inside `ShowFinalizeDialog`.
 
 All the popups follow the same lifecycle: `EnableWindow(mainWnd, FALSE)`
 on creation (so the popup behaves modally without actually being a true
@@ -193,7 +194,7 @@ last-used folder is the wanted behaviour there).
 A second front end for the same data and the same logic. Both apps read and write the same files in `C:\BalancingAct\data` and share one version number (`version.h`).
 
 - **Shared (compiled by both):** everything in `src/core`, `src/data` (`AutosaveShared.h`, `FishBalanceWin32IO.h`, `UserSettings.h`) and `src/services` (print, report render, CSV, email, Gmail). New logic goes here, with tests, so both apps get it.
-- **WinUI only:** `winui/FishBalanceWinUI/` - `MainWindow.xaml` (layout), `MainWindow.xaml.cpp` (all the screens and dialogs, about 4,500 lines - the equivalent of the Win32 `forms/` layer; splitting it into files is on the roadmap, Phase D6), `App.*`.
+- **WinUI only:** `winui/FishBalanceWinUI/` - `MainWindow.xaml` (layout), `MainWindow.xaml.cpp` (the screens and dialogs, about 4,100 lines after the first D6 pieces moved out to `Forms/` - the equivalent of the Win32 `forms/` layer; splitting the rest is on the roadmap, Phase D6), `App.*`.
 - **Unity includes:** `ReportRender.cpp`, `PrintJob.cpp`, `CsvExport.cpp` and `Email.cpp` are `#include`d into `MainWindow.xaml.cpp` rather than added as project items (they must not be added to the project as well). `GmailDraft.cpp` is the exception - it needs winsock before windows.h, so it IS a project item with precompiled headers off.
 - **Deploying:** a packaged WinUI app only runs after Visual Studio deploys it (package identity); build and deploy from `winui/FishBalanceWinUI.slnx`. A copy deployed from another folder must be removed first (`Get-AppxPackage -Name <guid> | Remove-AppxPackage`).
 - **Windows 11 print dialog:** the Windows dialog ignores a pre-selected printer, so WinUI has its own Print dialog and prints straight to the chosen printer (`PrintBreakdownJobDirect`); Win32 keeps the classic dialog by forcing it with a print hook when a printer is chosen.
@@ -202,7 +203,7 @@ A second front end for the same data and the same logic. Both apps read and writ
 ## Data flow
 
 - `g_entries: std::vector<Entry>` is the single source of truth for the
-  current sheet's data. Every tab/report is derived from it on demand via
+  current sheet's data. Each `Entry` also carries a `LineType` (v0.25.16: Unset / Sale / Fee / Distributed) for Sales History only - it never feeds a total, balance, report or CSV; new entries are Unset (price 0 = Distributed) until Finalize stamps them (`ApplyFinalizeLineTypes` in core; the holder-supplier review feeds it). Saved as an optional 11th `.fbd` field. Every tab/report is derived from it on demand via
   `RefreshAll()` → `RefreshEntriesList()`, `RefreshOverviewList()`,
   `RefreshBySpeciesList()`, `RefreshBreakdownList()`.
 - `RefreshAll()` (now in `src/forms/MainWindowLists.cpp`) also autosaves to `autosave.fbd` — this runs on

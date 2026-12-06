@@ -9,6 +9,8 @@ A native Windows desktop app (C++ / Win32 API) that replaces the
 - [ARCHITECTURE.md](ARCHITECTURE.md) — codebase structure and known gotchas
 - [BUSINESS_RULES.md](BUSINESS_RULES.md) — domain decisions (units, tax, data integrity, email)
 - [DATA_FORMATS.md](DATA_FORMATS.md) — the `Entry` schema and every file format
+- [NETWORK_ARCHITECTURE.md](NETWORK_ARCHITECTURE.md) — multi-machine, encryption and shared-hosting design (not built; partly out of date)
+- [POSTGRES_INTEGRATION_PROPOSAL.md](POSTGRES_INTEGRATION_PROPOSAL.md) — the PostgreSQL price-history database design (design only; nothing built or run)
 - [DevelopmentWorkflow.md](DevelopmentWorkflow.md) — how this project is actually built (chat-driven, no compiler on Claude's end)
 - [Testing.md](Testing.md) — the manual test checklist to run after each build
 - [SecurityHardeningRegister.md](SecurityHardeningRegister.md) — every security/data-integrity issue found and fixed

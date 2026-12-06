@@ -5,6 +5,7 @@
 #include "MainWindowLists.h"
 
 #include "../PlatformWin.h"
+#include "MainWindowLayout.h" // PaintLogNote (v0.25.29)
 #include <algorithm>
 #include <cmath>
 #include <cwchar>
@@ -177,6 +178,7 @@ void SnapComboToList(HWND combo, int& prevLen) {
 }
 
 void RefreshEntriesList() {
+    PaintLogNote(L"RefreshEntriesList begin");
     ListView_DeleteAllItems(hListEntries);
     g_filteredIndices.clear();
 
@@ -204,11 +206,20 @@ void RefreshEntriesList() {
         ListView_SetItemText(hListEntries, row, 3, const_cast<LPWSTR>(priceS.c_str()));
         std::wstring totalS = FormatMoney(e.Total());
         ListView_SetItemText(hListEntries, row, 4, const_cast<LPWSTR>(totalS.c_str()));
-        ListView_SetItemText(hListEntries, row, 5, const_cast<LPWSTR>(e.date.c_str()));
+        std::wstring dateS = FormatListDate(e.date, g_settings.listDateStyle); // v0.25.19/21: follows Settings > Date format in the entries list (named variable: macro)
+        ListView_SetItemText(hListEntries, row, 5, const_cast<LPWSTR>(dateS.c_str()));
         ListView_SetItemText(hListEntries, row, 6, const_cast<LPWSTR>(e.notes.c_str()));
         ListView_SetItemText(hListEntries, row, 7, const_cast<LPWSTR>(e.book.c_str())); // v0.12.0 Book column
+        std::wstring typeS = LineTypeLabel(e.lineType); // v0.25.16 (named variable: ListView_SetItemText is a macro)
+        ListView_SetItemText(hListEntries, row, 8, const_cast<LPWSTR>(typeS.c_str()));
         row++;
     }
+    // v0.25.24 / v0.25.30: Jack saw the rows (and most of the header) not drawn after opening a file, back after a tab switch.
+    // His /paintlog showed why: the list was drawn here at once (the old RDW_UPDATENOW), and a moment later the tab control, which
+    // sits behind the list, repainted the list's rectangle on top of it, with nothing asking the list to draw again. So only mark the
+    // list for repainting and let Windows draw it in its normal order (tab first, list after, as at start-up).
+    RedrawWindow(hListEntries, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+    PaintLogNote(L"RefreshEntriesList end");
     UpdateSelectionStatus(); // the rebuilt list has nothing selected
 }
 
@@ -473,10 +484,12 @@ void RefreshBySpeciesList() {
         ListView_SetItemText(hListBySpecies, idx, 2, const_cast<LPWSTR>(amtS.c_str()));
         std::wstring avgS = FormatMoney(row.avgPrice);
         ListView_SetItemText(hListBySpecies, idx, 3, const_cast<LPWSTR>(avgS.c_str()));
+        std::wstring wtdS = FormatMoney(row.wtdAvgPrice);
+        ListView_SetItemText(hListBySpecies, idx, 4, const_cast<LPWSTR>(wtdS.c_str()));
         std::wstring maxS = FormatMoney(row.maxPrice);
-        ListView_SetItemText(hListBySpecies, idx, 4, const_cast<LPWSTR>(maxS.c_str()));
+        ListView_SetItemText(hListBySpecies, idx, 5, const_cast<LPWSTR>(maxS.c_str()));
         std::wstring minS = FormatMoney(row.minPrice);
-        ListView_SetItemText(hListBySpecies, idx, 5, const_cast<LPWSTR>(minS.c_str()));
+        ListView_SetItemText(hListBySpecies, idx, 6, const_cast<LPWSTR>(minS.c_str()));
         idx++;
     }
 

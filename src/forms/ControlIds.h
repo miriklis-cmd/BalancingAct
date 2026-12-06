@@ -4,8 +4,8 @@
 
 enum {
     ID_FILE_NEW = 1, ID_FILE_OPEN, ID_FILE_SAVE, ID_FILE_SAVEAS, ID_FILE_PRINT, ID_FILE_PRINT_PREVIEW,
-    ID_FILE_EXPORT_CSV, ID_FILE_EMAIL_SUPPLIERS, ID_FILE_EXIT, ID_FILE_ABOUT, ID_EDIT_UNDO_DELETE,
-    ID_TOOLS_MANAGE_NAMES, ID_FILE_RESTORE_BACKUP, ID_ENTRY_CLEAR_FLAG,
+    ID_FILE_EXPORT_CSV, ID_FILE_EMAIL_SUPPLIERS, ID_FILE_EXIT, ID_FILE_ABOUT, ID_EDIT_UNDO_DELETE, ID_EDIT_CHANGE_DATE,
+    ID_TOOLS_MANAGE_NAMES, ID_FILE_RESTORE_BACKUP, ID_ENTRY_CLEAR_FLAG, ID_ENTRY_MARK_FEE, ID_ENTRY_MARK_SALE,
     ID_TOOLS_SETTINGS, // v0.22.0 Tools > Settings (replaced the v0.20/0.21 Email method menu items)
     ID_TAB = 100,
     ID_CMB_SUPPLIER = 200, ID_CMB_PRODUCT, ID_EDIT_KGS, ID_EDIT_PRICE, ID_BTN_ADD, ID_BTN_DELETE,
@@ -37,6 +37,9 @@ enum {
     ID_SET_PRINTER, ID_SET_ORIENT, ID_SET_PAPER,                 // v0.23.0 (combo boxes)
     ID_SET_TEXT_100, ID_SET_TEXT_125, ID_SET_TEXT_150,           // consecutive radio group
     ID_SET_DATE_LONG, ID_SET_DATE_SHORT, ID_SET_DATE_NUM,        // consecutive radio group
+    ID_SET_LDATE_LONG, ID_SET_LDATE_SHORT, ID_SET_LDATE_NUM,     // v0.25.21: entries-list date style, consecutive radio group
+    ID_SET_HOLDERS,                                              // v0.25.16 (holder suppliers edit box)
+    ID_FEE_LIST, ID_FEE_OK,                                      // v0.25.17 Handling fees review popup
     // v0.24.0 Email Suppliers notes dialog
     ID_NOTES_LIST = 1600, ID_NOTES_NOTSOLD, ID_NOTES_UP, ID_NOTES_DOWN, ID_NOTES_NEXT, ID_NOTES_SKIP, ID_NOTES_CREATE,
     // v0.12.0 Start Book... popup menu items (ID_BOOK_PICK_BASE + n = continue an existing book)

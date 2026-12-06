@@ -66,32 +66,14 @@ bool ExportToCsv(const std::wstring& path, const std::vector<Entry>& entries, st
     writeLine(L"");
 
     writeLine(L"By Species (all suppliers)");
-    csvRow({ L"Species", L"Kgs", L"Total", L"Avg Price", L"Highest Price", L"Lowest Price" });
+    csvRow({ L"Species", L"Kgs", L"Total", L"Avg Price", L"Weighted Avg Price", L"Highest Price", L"Lowest Price" });
     {
-        std::vector<std::wstring> keys;
-        std::map<std::wstring, double> kgsSum, amtSum, priceSum, priceMax, priceMin;
-        std::map<std::wstring, int> priceCount;
-        for (auto& e : reportEntries) {
-            if (kgsSum.find(e.product) == kgsSum.end()) {
-                kgsSum[e.product] = 0; amtSum[e.product] = 0; priceSum[e.product] = 0; priceCount[e.product] = 0;
-                priceMax[e.product] = e.price; priceMin[e.product] = e.price;
-                keys.push_back(e.product);
-            }
-            kgsSum[e.product] += e.kgs;
-            amtSum[e.product] += e.Total();
-            priceSum[e.product] += e.price;
-            priceCount[e.product]++;
-            if (e.price > priceMax[e.product]) priceMax[e.product] = e.price;
-            if (e.price < priceMin[e.product]) priceMin[e.product] = e.price;
-        }
-        std::sort(keys.begin(), keys.end());
-        double gk = 0, ga = 0;
-        for (auto& k : keys) {
-            double avg = priceCount[k] > 0 ? priceSum[k] / priceCount[k] : 0;
-            csvRow({ k, FormatKg(kgsSum[k]), FormatNum(amtSum[k]), FormatNum(avg), FormatNum(priceMax[k]), FormatNum(priceMin[k]) });
-            gk += kgsSum[k]; ga += amtSum[k];
-        }
-        csvRow({ L"GRAND TOTAL", FormatKg(gk), FormatNum(ga), L"", L"", L"" });
+        // v0.25.21: the same calculation as the By Species screens (one place, so they cannot drift apart).
+        const SpeciesStatsResult stats = ComputeSpeciesStats(reportEntries);
+        for (const SpeciesStat& row : stats.rows)
+            csvRow({ row.species, FormatKg(row.kgs), FormatNum(row.amt), FormatNum(row.avgPrice), FormatNum(row.wtdAvgPrice),
+                     FormatNum(row.maxPrice), FormatNum(row.minPrice) });
+        csvRow({ L"GRAND TOTAL", FormatKg(stats.grandKgs), FormatNum(stats.grandAmt), L"", L"", L"", L"" });
     }
     writeLine(L"");
 
