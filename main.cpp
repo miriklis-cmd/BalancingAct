@@ -2182,10 +2182,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         hBtnDuplicateSupSpec = MakeControl(L"BUTTON", L"Duplicate Supplier && Species", WS_VISIBLE | WS_TABSTOP, ID_BTN_DUPLICATE_SUPSPEC, hwnd);
 
         hBtnStartBook = MakeControl(L"BUTTON", L"Start Book...", WS_VISIBLE | WS_TABSTOP, ID_BTN_START_BOOK, hwnd);
-        hLblBookCur = MakeControl(L"STATIC", L"Book:", WS_VISIBLE, 0, hwnd); // v0.25.19: beside Start Book (the box says which book new entries go in)
+        hLblBookCur = MakeControl(L"STATIC", L"Book:", WS_VISIBLE | SS_CENTERIMAGE, 0, hwnd); // v0.25.19: beside Start Book (the box says which book new entries go in)
         hEditBookCur = MakeControl(L"EDIT", L"(no book)", WS_VISIBLE | WS_BORDER | ES_READONLY, 0, hwnd);
 
-        hLblDate = MakeControl(L"STATIC", L"Date", WS_VISIBLE, 0, hwnd);
+        hLblDate = MakeControl(L"STATIC", L"Date", WS_VISIBLE | SS_CENTERIMAGE, 0, hwnd);
         hDtpDate = MakeControl(DATETIMEPICK_CLASS, L"", WS_VISIBLE | WS_TABSTOP | DTS_SHORTDATEFORMAT, ID_DTP_DATE, hwnd);
         hLblNotes = MakeControl(L"STATIC", L"Notes", WS_VISIBLE, 0, hwnd);
         // ES_AUTOHSCROLL (2026-10-02): without this, a single-line EDIT
@@ -2199,13 +2199,21 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         // This only affects character-by-character typing - pasting and
         // loading a long value from a file were never affected.
         hEditNotes = MakeControl(L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, ID_EDIT_NOTES, hwnd);
+        // v0.25.35 (Jack, 2026-12-07): the field names are faint placeholder text inside the boxes (like the WinUI edition)
+        // instead of a label row above them, which gives the list two more rows. The label controls still exist (other code
+        // refers to them) but LayoutAll gives them no size. The placeholder shows until something is typed.
+        SendMessageW(hCmbSupplier, CB_SETCUEBANNER, 0, (LPARAM)L"Supplier");
+        SendMessageW(hCmbProduct, CB_SETCUEBANNER, 0, (LPARAM)L"Species");
+        SendMessageW(hEditKgs, EM_SETCUEBANNER, TRUE, (LPARAM)L"Kgs");
+        SendMessageW(hEditPrice, EM_SETCUEBANNER, TRUE, (LPARAM)L"Price / kg");
+        SendMessageW(hEditNotes, EM_SETCUEBANNER, TRUE, (LPARAM)L"Notes");
         {
             SYSTEMTIME today;
             GetLocalTime(&today);
             DateTime_SetSystemtime(hDtpDate, GDT_VALID, &today);
         }
 
-        hLblFilter = MakeControl(L"STATIC", L"Filter:", WS_VISIBLE, 0, hwnd);
+        hLblFilter = MakeControl(L"STATIC", L"Filter:", WS_VISIBLE | SS_CENTERIMAGE, 0, hwnd);
         hEditFilter = MakeControl(L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP, ID_EDIT_FILTER, hwnd);
 
         hListEntries = MakeControl(L"SysListView32", L"", WS_VISIBLE | LVS_REPORT | WS_BORDER, ID_LIST_ENTRIES, hwnd);
@@ -2221,12 +2229,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         AddColumn(hListEntries, 8, L"Type", 120); // v0.25.16 line type
 
         hGrpRecon = MakeControl(L"BUTTON", L"Reconciliation (checks Debtor + Cash against entries above)", WS_VISIBLE | BS_GROUPBOX, 0, hwnd);
-        hLblDebtor = MakeControl(L"STATIC", L"Debtor amount(s):", WS_VISIBLE, 0, hwnd);
+        hLblDebtor = MakeControl(L"STATIC", L"Debtor amount(s):", WS_VISIBLE | SS_CENTERIMAGE, 0, hwnd);
         // ES_AUTOHSCROLL - see hEditNotes' comment above for why. Debtor/
         // Cash are ~260px wide on screen, well short of what's needed to
         // visibly fit anywhere near the 4,096-character limit without it.
         hEditDebtor = MakeControl(L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, ID_EDIT_DEBTOR, hwnd);
-        hLblCash = MakeControl(L"STATIC", L"Cash amount(s):", WS_VISIBLE, 0, hwnd);
+        hLblCash = MakeControl(L"STATIC", L"Cash amount(s):", WS_VISIBLE | SS_CENTERIMAGE, 0, hwnd);
         hEditCash = MakeControl(L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, ID_EDIT_CASH, hwnd);
         {
             FieldLengthLimitTargets limits;
@@ -2311,7 +2319,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                          hBtnFinalize };
         // v0.19.0: one Filter box per summary tab; all three show the same text (see ID_EDIT_SUMFILTER_* below)
         for (int i = 0; i < 3; i++) {
-            hLblSumFilter[i] = MakeControl(L"STATIC", L"Filter:", WS_VISIBLE, 0, hwnd);
+            hLblSumFilter[i] = MakeControl(L"STATIC", L"Filter:", WS_VISIBLE | SS_CENTERIMAGE, 0, hwnd);
             hEditSumFilter[i] = MakeControl(L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP,
                                             ID_EDIT_SUMFILTER_OV + i, hwnd);
         }
@@ -2362,6 +2370,16 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     ti.lpszText = text;
                     SendMessageW(hTip, TTM_ADDTOOLW, 0, (LPARAM)&ti);
                 };
+                // v0.25.35: the field names are placeholders now, so each box also has a tooltip that names it. A combo box's
+                // text area is a child edit control that receives the mouse itself, so it gets the tip too.
+                auto childEdit = [](HWND combo) { return combo ? FindWindowExW(combo, nullptr, L"Edit", nullptr) : (HWND)nullptr; };
+                addTip(hCmbSupplier, const_cast<LPWSTR>(L"Supplier"));
+                addTip(childEdit(hCmbSupplier), const_cast<LPWSTR>(L"Supplier"));
+                addTip(hCmbProduct, const_cast<LPWSTR>(L"Species"));
+                addTip(childEdit(hCmbProduct), const_cast<LPWSTR>(L"Species"));
+                addTip(hEditKgs, const_cast<LPWSTR>(L"Kgs"));
+                addTip(hEditPrice, const_cast<LPWSTR>(L"Price per kg"));
+                addTip(hEditNotes, const_cast<LPWSTR>(L"Notes"));
                 addTip(hEditDebtor, const_cast<LPWSTR>(
                     L"Debtor amount(s) from your Debtor book(s).\r\n\r\n"
                     L"One book: type its amount, or a sum such as 15470.2+22.4-133 (+ and - are just arithmetic).\r\n"
@@ -2516,6 +2534,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         // MaybeBackupOnTimer()'s own kBackupIntervalMs/no-change checks
         // still decide whether anything actually gets written each tick.
         SetTimer(hwnd, ID_TIMER_BACKUP_CHECK, 30000, nullptr);
+        return 0;
+    }
+
+    case WM_GETMINMAXINFO: { // v0.25.34: below this width the Data Entry button row and the summary filters would overlap
+        MINMAXINFO* mm = (MINMAXINFO*)lParam;
+        RECT need = { 0, 0, S(1100), S(560) };
+        AdjustWindowRectEx(&need, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), TRUE, (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+        mm->ptMinTrackSize.x = need.right - need.left;
+        mm->ptMinTrackSize.y = need.bottom - need.top;
         return 0;
     }
 

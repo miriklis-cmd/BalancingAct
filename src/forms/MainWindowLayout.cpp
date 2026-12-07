@@ -224,11 +224,9 @@ void LayoutAll(HWND hwnd) {
     // Book/Entered/Difference in the middle, Finalize Day at the right).
     // Positions only - no control, handler or text-formatting logic changed.
     // All sizes go through S() (DPI scaling - see ARCHITECTURE.md).
-    const int lblH = S(18);   // label row height
     const int boxH = S(22);   // closed height of every EDIT/COMBOBOX/date box
     const int btnH = S(28);
     const int gap = S(14);
-    const int labelToBox = S(20);
 
     // -- Row A: Supplier | Species | Kgs | Price | Add Entry --
     const int addW = S(120);
@@ -237,17 +235,16 @@ void LayoutAll(HWND hwnd) {
     int supW = fieldsW * 3 / 10, spW = fieldsW * 3 / 10;
     int kgW = fieldsW * 2 / 10, prW = fieldsW - supW - spW - kgW;
     int x = left;
-    int boxY = top + labelToBox;
-    MoveWindow(hLblSupplier, x, top, supW, lblH, TRUE);
+    // v0.25.35: the field names are placeholder text inside the boxes, so there is no label row; the (still existing)
+    // label controls get no size. The boxes start at the top of the page.
+    int boxY = top + S(2);
+    for (HWND hz : { hLblSupplier, hLblProduct, hLblKgs, hLblPrice, hLblNotes }) if (hz) MoveWindow(hz, 0, 0, 0, 0, TRUE);
     MoveWindow(hCmbSupplier, x, boxY, supW, S(200), TRUE); // S(200) = dropped-down list height, closed box is boxH
     x += supW + gap;
-    MoveWindow(hLblProduct, x, top, spW, lblH, TRUE);
     MoveWindow(hCmbProduct, x, boxY, spW, S(200), TRUE);
     x += spW + gap;
-    MoveWindow(hLblKgs, x, top, kgW, lblH, TRUE);
     MoveWindow(hEditKgs, x, boxY, kgW, boxH, TRUE);
     x += kgW + gap;
-    MoveWindow(hLblPrice, x, top, prW, lblH, TRUE);
     MoveWindow(hEditPrice, x, boxY, prW, boxH, TRUE);
     x += prW + gap;
     MoveWindow(hBtnAdd, x, boxY - S(3), addW, btnH, TRUE);
@@ -255,15 +252,17 @@ void LayoutAll(HWND hwnd) {
     // -- Row B: Date | Notes (stretches) | Duplicate buttons --
     int row1b = boxY + boxH + S(8); // v0.12.0: tighter rows so the grid can show ~16 entries
     // v0.25.19: Date | Notes | the two Duplicate buttons (the Book box moved down beside the Start Book button, row C)
-    int dateW = S(150), dup1W = S(190), dup2W = S(220);
-    int notesW = (right - left) - dateW - dup1W - dup2W - 4 * gap;
+    // v0.25.35: "Date" stays as a small label beside the date box (a date box always shows a date, so it cannot carry a
+    // placeholder); Notes is a placeholder like the other fields.
+    int dateLblW = S(42), dateW = S(150), dup1W = S(190), dup2W = S(220);
+    int notesW = (right - left) - dateLblW - dateW - dup1W - dup2W - 4 * gap;
     if (notesW < S(120)) notesW = S(120);
-    int boxYb = row1b + labelToBox;
+    int boxYb = row1b;
     x = left;
-    MoveWindow(hLblDate, x, row1b, dateW, lblH, TRUE);
+    MoveWindow(hLblDate, x, boxYb, dateLblW, boxH, TRUE);
+    x += dateLblW;
     MoveWindow(hDtpDate, x, boxYb, dateW, boxH, TRUE);
     x += dateW + gap;
-    MoveWindow(hLblNotes, x, row1b, notesW, lblH, TRUE);
     MoveWindow(hEditNotes, x, boxYb, notesW, boxH, TRUE);
     x += notesW + gap;
     MoveWindow(hBtnDuplicate, x, boxYb - S(3), dup1W, btnH, TRUE);
@@ -272,29 +271,36 @@ void LayoutAll(HWND hwnd) {
 
     // -- Row C: Delete | Edit | Cancel Edit ............ Filter --
     int row2 = boxYb + boxH + S(8);
-    MoveWindow(hBtnDelete, left, row2, S(180), btnH, TRUE);
-    MoveWindow(hBtnEdit, left + S(190), row2, S(160), btnH, TRUE);
-    MoveWindow(hBtnCancelEdit, left + S(360), row2, S(160), btnH, TRUE);
-    MoveWindow(hBtnStartBook, left + S(530), row2, S(130), btnH, TRUE);
-    int filterW = S(260);
-    // v0.25.19: "Book:" label and the read-only current-book box sit right after Start Book. On a narrow window the Filter box
-    // gives up width first (down to S(150)) so the book box keeps at least S(110).
-    const int bookLblW = S(45), bookMinW = S(110), bookMaxW = S(240);
-    const int bookX = left + S(530) + S(130) + gap;
-    int minBookEnd = bookX + bookLblW + bookMinW;
-    if (right - filterW - S(50) - gap < minBookEnd) {
-        filterW = right - S(50) - gap - minBookEnd;
-        if (filterW < S(150)) filterW = S(150);
-    }
+    // v0.25.34 (Win32 tidy-up): four equal buttons with the same gap as the rest of the form; Book and Filter are then
+    // fitted between the last button and the right edge. The window has a minimum width (WM_GETMINMAXINFO) that
+    // always leaves room for every minimum below, so nothing can overlap. Labels share the boxes' top and height
+    // (SS_CENTERIMAGE) instead of hand-set pixel nudges.
+    const int rowBtnW = S(160), rowBtnGap = S(10);
+    MoveWindow(hBtnDelete, left, row2, rowBtnW, btnH, TRUE);
+    MoveWindow(hBtnEdit, left + (rowBtnW + rowBtnGap), row2, rowBtnW, btnH, TRUE);
+    MoveWindow(hBtnCancelEdit, left + 2 * (rowBtnW + rowBtnGap), row2, rowBtnW, btnH, TRUE);
+    MoveWindow(hBtnStartBook, left + 3 * (rowBtnW + rowBtnGap), row2, rowBtnW, btnH, TRUE);
+    const int rowBoxY = row2 + (btnH - boxH) / 2; // boxes and labels centred on the buttons
+    const int filterLblW = S(45), filterMinW = S(150), filterMaxW = S(260);
+    const int bookLblW = S(45), bookMinW = S(100), bookMaxW = S(240);
+    const int bookX = left + 4 * (rowBtnW + rowBtnGap) + gap - rowBtnGap;
+    const int bookBoxX = bookX + bookLblW;
+    // Filter is anchored to the right edge and takes what is left after the Book box's minimum.
+    int filterW = filterMaxW;
     int filterX = right - filterW;
-    int bookBoxX = bookX + bookLblW;
-    int bookBoxW = (filterX - S(50) - gap) - bookBoxX;
+    int bookBoxEndMin = bookBoxX + bookMinW;
+    if (filterX - filterLblW - S(5) - gap < bookBoxEndMin) {
+        filterX = bookBoxEndMin + gap + filterLblW + S(5);
+        filterW = right - filterX;
+        if (filterW < filterMinW) { filterW = filterMinW; filterX = right - filterW; } // only below the minimum window width
+    }
+    int bookBoxW = (filterX - filterLblW - S(5) - gap) - bookBoxX;
     if (bookBoxW > bookMaxW) bookBoxW = bookMaxW;
     if (bookBoxW < bookMinW) bookBoxW = bookMinW;
-    MoveWindow(hLblBookCur, bookX, row2 + S(7), bookLblW, lblH, TRUE);
-    MoveWindow(hEditBookCur, bookBoxX, row2 + S(3), bookBoxW, boxH, TRUE);
-    MoveWindow(hEditFilter, filterX, row2 + S(3), filterW, boxH, TRUE);
-    MoveWindow(hLblFilter, filterX - S(50), row2 + S(7), S(45), lblH, TRUE);
+    MoveWindow(hLblBookCur, bookX, rowBoxY, bookLblW, boxH, TRUE);
+    MoveWindow(hEditBookCur, bookBoxX, rowBoxY, bookBoxW, boxH, TRUE);
+    MoveWindow(hEditFilter, filterX, rowBoxY, filterW, boxH, TRUE);
+    MoveWindow(hLblFilter, filterX - filterLblW - S(5), rowBoxY, filterLblW, boxH, TRUE);
 
     int listTop = row2 + btnH + S(8);
     // v0.12.0: the reconciliation box keeps its layout but is two tight rows (was ~140px tall).
@@ -312,7 +318,8 @@ void LayoutAll(HWND hwnd) {
     // the check fails closed - the reason, which can need two lines); and
     // Finalize Day at the far right.
     int reconTop = listBottom + S(10);
-    MoveWindow(hGrpRecon, left, reconTop, right - left, disp.bottom - reconTop - S(3), TRUE);
+    // v0.25.35: the frame is lifted S(7) so its caption (drawn across the top line) sits clear of the Debtor box
+    MoveWindow(hGrpRecon, left, reconTop - S(7), right - left, disp.bottom - reconTop + S(7) - S(3), TRUE);
     int rowR1 = reconTop + S(15);
     int rowR2 = reconTop + S(40);
     int c1x = left + S(15);
@@ -339,16 +346,20 @@ void LayoutAll(HWND hwnd) {
     MoveWindow(hBtnFinalize, finX, rowR1 + S(8), finW, S(30), TRUE);
 
     // ---- Tab 2 ----
-    MoveWindow(hLblOvBook, left, top, S(300), S(22), TRUE);
-    MoveWindow(hLblOvGrand, left + S(310), top, S(300), S(22), TRUE);
-    MoveWindow(hLblOvDiff, left + S(620), top, S(300), S(22), TRUE);
+    MoveWindow(hLblOvBook, left, top, S(280), boxH, TRUE);
+    MoveWindow(hLblOvGrand, left + S(290), top, S(290), boxH, TRUE);
+    MoveWindow(hLblOvDiff, left + S(590), top, S(300), boxH, TRUE);
     // v0.19.0: shared summary filter, right end of the top row of tabs 2-4 (tab 4 gets its own row)
     int sfW = S(260);
     int sfX = right - sfW;
-    if (sfX < left + S(930)) sfX = left + S(930); // keep clear of the three labels on narrow windows
+    if (sfX < left + S(900)) { // keep clear of the three labels on narrow windows: the box gives up width first (never below S(120))
+        sfX = left + S(900);
+        sfW = right - sfX;
+        if (sfW < S(120)) sfW = S(120);
+    }
     for (int i = 0; i < 3; i++) {
         MoveWindow(hEditSumFilter[i], sfX, top, sfW, boxH, TRUE);
-        MoveWindow(hLblSumFilter[i], sfX - S(50), top + S(4), S(45), lblH, TRUE);
+        MoveWindow(hLblSumFilter[i], sfX - S(50), top, S(45), boxH, TRUE);
     }
     // v0.12.0: supplier table on the left (the bigger share), Books table on the right
     {

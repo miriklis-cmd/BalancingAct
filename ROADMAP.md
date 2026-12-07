@@ -4,7 +4,11 @@ This is the current plan: where we are, what is next, what is not built, and wha
 (every version's test checklist, the 0.9.x status notes) is frozen in `ROADMAP_ARCHIVE.md`; version-by-version detail
 is in `CHANGELOG.md`; manual checks still to do are in `Testing.md`.
 
-## Where we are (v0.25.33, 2026-12-07)
+## Where we are (v0.25.35, 2026-12-07)
+
+**v0.25.35:** Win32 Data Entry: field names as placeholders inside the boxes (label rows removed, list taller), Reconciliation caption lifted. Checks: Testing.md "0.25.35 checks".
+
+**v0.25.34:** Win32 tidy-up step 2 (minimum window size, equal button row, centred labels). Still to do: list row heights across tabs (waiting on Jack's answer about the taller Total Overview / Breakdown rows). Checks: Testing.md "0.25.34 checks".
 
 **v0.25.33:** Edit > Change Date of All Entries (both apps). Jack's 0.25.32 label-bar fix confirmed: grey bars gone on first open. Checks: Testing.md "0.25.33 checks".
 
