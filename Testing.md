@@ -327,3 +327,20 @@ Run `run_tests.bat` first: expect 390 passing. Use a COPY of a sheet.
 - [ ] W: on a finalized day it refuses; on an empty sheet it says there are no entries. Cancel/No changes nothing.
 - [ ] W: Save, close, reopen: the new date is kept (and the next autosave keeps it).
 - [ ] U: the same in the WinUI app: Edit > Change Date of All Entries... opens a dialog with a date picker starting at the Date box; Cancel is the default button; the status bar reports the count; the list and totals refresh.
+
+## 0.25.34 checks (Win32 layout)
+
+- [ ] W: drag the window narrower: it stops at a minimum width; at that width nothing overlaps on Data Entry (Book box, Filter label and box all whole) and on Total Overview / Breakdown / By Species the Filter box is whole.
+- [ ] W: Data Entry button row: the four buttons are the same width; Book: and Filter: labels and their boxes line up with the button text, not lower.
+- [ ] W: Debtor / Cash labels sit level with their boxes; Total Overview labels and Filter on one line.
+- [ ] W: at larger Windows scaling (125% / 150%) and text sizes Large / Extra large: same, and nothing clipped. Maximise and restore: layout follows.
+- [ ] W: an older saved window smaller than the minimum opens at the minimum size.
+
+## 0.25.35 checks (Win32 placeholders)
+
+- [ ] W: Data Entry: Supplier, Species, Kgs, Price / kg and Notes show their name faintly inside the empty box; typing replaces it; clearing the box brings it back (also after Add Entry and after Clear / Cancel Edit).
+- [ ] W: hovering each box shows a tooltip with its name (the two combo boxes too, over the text part).
+- [ ] W: "Date" label sits left of the date box, level with it; no gap or leftover blank rows above the boxes; the list is taller (about two more rows).
+- [ ] W: Edit Selected Row fills the boxes and Add / Update / Duplicate buttons still work; Tab key order is the same as before.
+- [ ] W: the Reconciliation caption sits clear of the Debtor box at 100%, 125% and 150% scaling and with larger text sizes.
+- [ ] W: the first-open label bars (0.25.32) are still gone; combo boxes still draw correctly after open and resize.

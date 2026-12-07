@@ -30,6 +30,18 @@ for prime time (released).
 ### Tooling
 - New `tools\stage0_scan_fbd.ps1`: read-only scan of `.fbd` files (counts, date and kgs/price statistics, hashes; prints no supplier, species, note or per-row price). Not yet run or tested on Windows.
 
+## [0.25.35] - 2026-12-07
+### Changed (Win32 Data Entry layout)
+- Supplier, Species, Kgs, Price / kg and Notes show their names as faint placeholder text inside the box (like the WinUI edition) instead of a label row above, and each box has a tooltip with its name. The two label rows are gone, so the entries list is about 40 units taller. "Date" stays as a small label to the left of the date box. The label controls still exist but have no size.
+- The Reconciliation frame is lifted slightly so its caption no longer touches the Debtor box.
+- Build fix: removed two now-unused variables (`lblH`, `labelToBox`) that the warnings-as-errors build rejected.
+
+## [0.25.34] - 2026-12-07
+### Changed (Win32 tidy-up, step 2: layout only, no logic)
+- The main window now has a minimum size (about 1100 x 560 units at your scale); below it the Data Entry button row and the summary filters collided (Book box over the Filter label, Filter box cut off on the Breakdown tab).
+- Data Entry button row: Delete / Edit / Cancel Edit / Start Book are now the same width with the same gap. Book and Filter are fitted from the right edge and can no longer overlap.
+- Labels in that row, the Debtor / Cash labels and the summary-tab "Filter:" labels now share their box's top and height and are centred on it (SS_CENTERIMAGE) instead of hand-set pixel offsets. Total Overview's three labels and its Filter are on one line.
+
 ## [0.25.33] - 2026-12-07
 ### Added
 - **Edit > Change Date of All Entries...** (both apps): sets every entry on the sheet to one date, for when a day was balanced without changing the Date box. Win32 uses the date shown in the Date box and asks once (count and date, default No); WinUI opens a small dialog with a date picker that starts at the Date box. Blocked on a finalized day. No undo buffer: do it again with the old date. Logic is `RedateAllEntries` in `FishBalanceCore.h` (2 new tests, 392 total). Prices are untouched, so outlier flags cannot change (the check compares across the whole sheet, not by date).
