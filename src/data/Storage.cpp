@@ -11,6 +11,7 @@
 
 #include "FishBalanceWin32IO.h"
 #include "AutosaveShared.h" // DataDirOrEmpty(): the one definition of C:\BalancingAct\data (v0.23.3)
+#include "NameSync.h"       // v0.25.49: shared name lists through the central folder
 
 // Test-automation refactor (v0.9.51): overridable so integration tests can
 // point every path this app builds (autosave.fbd, settings.txt, recent.txt,
@@ -156,6 +157,7 @@ void LoadSettings(int dpi) {
         else if (key == L"PRINTORIENT") g_settings.printOrientation = ClampPrintOrientation(_wtoi(val.c_str()));
         else if (key == L"PRINTPAPER") g_settings.printPaper = ClampPrintPaper(_wtoi(val.c_str()));
         else if (key == L"HOLDERSUPPLIERS") g_settings.holderSuppliers = CleanHolderSuppliersText(val);
+        else if (key == L"CENTRALDIR") g_settings.centralDir = val;
     }
     if (g_settings.w < 640) g_settings.w = 1050;
     if (g_settings.h < 480) g_settings.h = 720;
@@ -202,6 +204,7 @@ void SaveSettingsFile(int x, int y, int w, int h, bool maximized, const std::wst
     writeLine(L"PRINTORIENT=" + std::to_wstring(ClampPrintOrientation(g_settings.printOrientation)));
     writeLine(L"PRINTPAPER=" + std::to_wstring(ClampPrintPaper(g_settings.printPaper)));
     writeLine(L"HOLDERSUPPLIERS=" + CleanHolderSuppliersText(g_settings.holderSuppliers)); // v0.25.16 (written even when empty: empty means none)
+    if (!g_settings.centralDir.empty()) writeLine(L"CENTRALDIR=" + g_settings.centralDir); // v0.25.45
 
     // Failure here stays silent (as it always has been) - losing
     // settings.txt only means window position/last-file aren't remembered
@@ -297,14 +300,70 @@ bool SaveNameMaster() {
     for (const std::wstring& l : BuildNameMasterLines(g_nameMaster)) content += WToUtf8(l) + "\n";
     const bool ok = WriteFileAtomicUtf8(NamesPath(), content);
     if (ok) g_nameMaster.fileExisted = true;
+    if (ok) SyncSharedNameLists(false); // v0.25.49: send the change to the central folder (best effort)
     return ok;
+}
+
+std::wstring MixedLotsPath() { return GetSharedDataDir() + L"\\mixedlots.txt"; }
+
+void LoadMixedLots() {
+    std::vector<std::wstring> lines;
+    const bool found = ReadAllLines(MixedLotsPath(), lines);
+    g_mixedLots = MixedLotData();
+    if (found) ParseMixedLotLines(lines, g_mixedLots);
+}
+
+bool SaveMixedLots() {
+    std::string content;
+    for (const std::wstring& l : BuildMixedLotLines(g_mixedLots)) content += WToUtf8(l) + "\n";
+    const bool ok = WriteFileAtomicUtf8(MixedLotsPath(), content);
+    if (ok) SyncSharedNameLists(false); // v0.25.49
+    return ok;
+}
+
+// ---------------------------------------------------------------------------
+// v0.25.49: shared name lists (see core/NameSyncLogic.h and data/NameSync.h).
+// ---------------------------------------------------------------------------
+std::function<void(const std::wstring& note)> g_nameSyncNotify;
+
+static ULONGLONG g_nameSyncPausedUntil = 0; // GetTickCount64() time before which automatic syncs are skipped
+static bool g_nameSyncRunning = false;       // a save made by the sync itself must not start another sync
+
+// Re-reads names.txt and mixedlots.txt after the sync rewrote them. (No emails.txt migration here: that only happens at start-up.)
+static void ReloadNameListsFromDisk() {
+    std::vector<std::wstring> lines;
+    const bool found = ReadAllLines(NamesPath(), lines);
+    g_nameMaster = NameMasterData();
+    if (found) ParseNameMasterLines(lines, g_nameMaster);
+    g_nameMaster.fileExisted = found;
+    LoadSupplierEmails();
+    UpdateReportNamePreferences();
+    LoadMixedLots();
+}
+
+void SyncSharedNameLists(bool manual, std::wstring* manualMessage) {
+    if (g_nameSyncRunning) return;
+    if (g_settings.centralDir.empty()) {
+        if (manualMessage) *manualMessage = name_sync::ManualMessage(name_sync::AllResult());
+        return;
+    }
+    if (!manual && g_nameSyncPausedUntil != 0 && GetTickCount64() < g_nameSyncPausedUntil) return;
+    g_nameSyncRunning = true;
+    const name_sync::AllResult r = name_sync::SyncAll(g_settings.centralDir, GetSharedDataDir(), NamesPath(), MixedLotsPath());
+    g_nameSyncRunning = false;
+    g_nameSyncPausedUntil = r.unreachable() ? GetTickCount64() + 5ULL * 60ULL * 1000ULL : 0;
+    if (r.localChanged()) {
+        ReloadNameListsFromDisk();
+        if (g_nameSyncNotify) g_nameSyncNotify((r.merged() && !manual) ? name_sync::MergedNote() : std::wstring()); // a manual sync shows its own message
+    }
+    if (manualMessage) *manualMessage = name_sync::ManualMessage(r);
 }
 
 bool AddSheetNamesToMaster(const std::wstring& dateISO) {
     bool changed = false;
     for (const Entry& e : g_entries) {
         if (NameListAdd(g_nameMaster.suppliers, e.supplier, dateISO)) changed = true;
-        if (NameListAdd(g_nameMaster.species, e.product, dateISO)) changed = true;
+        if (!MixedLotHas(g_mixedLots, e.product) && NameListAdd(g_nameMaster.species, e.product, dateISO)) changed = true; // v0.25.36: a mixed lot never goes in the list
     }
     return changed;
 }

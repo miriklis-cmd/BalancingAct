@@ -18,4 +18,5 @@ int g_undoIndex = -1;
 std::vector<std::wstring> g_recentFiles;
 std::map<std::wstring, std::wstring> g_supplierEmails;
 NameMasterData g_nameMaster;
+MixedLotData g_mixedLots; // v0.25.36
 AppSettings g_settings;

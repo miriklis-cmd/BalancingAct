@@ -81,7 +81,7 @@ LRESULT CALLBACK FeeReviewWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
         g_st->list = Place(L"SysListView32", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
                            ID_FEE_LIST, hwnd, 16, 60, 548, 280);
         FillList();
-        Place(L"BUTTON", L"Finalize", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON | BS_DEFPUSHBUTTON, ID_FEE_OK, hwnd, 346, 352, 108, 28);
+        Place(L"BUTTON", L"Finalise", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON | BS_DEFPUSHBUTTON, ID_FEE_OK, hwnd, 346, 352, 108, 28);
         Place(L"BUTTON", L"Cancel", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, IDCANCEL, hwnd, 462, 352, 102, 28);
         return 0;
     }
@@ -151,7 +151,7 @@ bool ShowHandlingFeeReview(HWND owner, const std::vector<Entry>& entries, const 
     if (!hwnd) {
         EnableWindow(owner, TRUE);
         g_st = nullptr;
-        MessageBoxW(owner, L"The handling-fee list could not be opened, so nothing was finalized.", L"Handling Fees", MB_OK | MB_ICONERROR);
+        MessageBoxW(owner, L"The handling-fee list could not be opened, so nothing was finalised.", L"Handling Fees", MB_OK | MB_ICONERROR);
         return false;
     }
     ShowWindow(hwnd, SW_SHOW);

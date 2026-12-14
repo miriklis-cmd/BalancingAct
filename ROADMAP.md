@@ -4,7 +4,45 @@ This is the current plan: where we are, what is next, what is not built, and wha
 (every version's test checklist, the 0.9.x status notes) is frozen in `ROADMAP_ARCHIVE.md`; version-by-version detail
 is in `CHANGELOG.md`; manual checks still to do are in `Testing.md`.
 
-## Where we are (v0.25.35, 2026-12-07)
+## Where we are (v0.25.49, 2026-12-14)
+
+Share tests so far (2026-12-14): the Linux Dell share works from the Lenovo over the LAN and over Tailscale (`TAILSCALE IP`). The HP test is still to do.
+
+**v0.25.49:** shared name lists: names.txt and mixedlots.txt are kept in step between the PCs through `<central>\shared\` (take / send / combine, never blocks). Checks: Testing.md "0.25.49 checks". Still to build from the agreed plan: "Saved <time>" and the newer-copy warning at Open, PC name in the title bar.
+
+**v0.25.48:** Australian spelling on screen (Finalise, Finalised, unrecognised). Checks: Testing.md "0.25.48 checks".
+
+**v0.25.47:** Esc cancels the Settings and Finalize Day windows (Win32). Checks: Testing.md "0.25.47 checks".
+
+**v0.25.46:** from testing 0.25.45: Enter clicks OK in the Settings and Finalize Day windows (Win32); the Settings colour no longer takes a tinted pixel (it once turned pale blue); a central record replaced by a correction is kept in `history\replaced`; reworded "different record" message. Checks: Testing.md "0.25.46 checks".
+
+**v0.25.45:** Finalize copies each finalized day to the central folder on the Linux Dell (never replacing a different record), plus File > Copy Finalized Days to Central Folder to catch up (both apps). The Linux Dell's Samba share is set up and passes the home-network test from the Lenovo; the Tailscale test (from home) and the HP test are still to do. Not built or tested by Jack yet. Checks: Testing.md "0.25.45 checks". Still to build from the agreed plan: shared names.txt / mixedlots.txt on the Linux Dell, "Saved <time>" and the newer-copy warning at Open, PC name in the title bar.
+
+**v0.25.44:** Finalize warns when entry dates differ from the Finalize date (both apps). Not built or tested by Jack yet. Checks: Testing.md "0.25.44 checks". The two-PC production plan agreed today is in "Plan agreed with Jack, 2026-12-09" below.
+
+**v0.25.43:** WinUI now knows mixed lots (new `Forms/MixedLots.cpp`; Manage Names Lot type; no price check; names.txt kept clean). Not built or tested by Jack yet. Checks: Testing.md "0.25.43 checks (WinUI)". Open: where names.txt / mixedlots.txt live for several PCs (decide with the second-PC install).
+
+**v0.25.42:** autocomplete leaves a complete alias alone ("x" no longer becomes "Xmas Crabs"), no re-complete after a typed space ("cala x"); integration smoke test fixed for the new-species question. Checks: Testing.md "0.25.42 checks".
+
+**v0.25.41:** Win32 Settings window label and radio-button grey bars fixed (same method as the main window). Checks: Testing.md "0.25.41 checks".
+
+
+**v0.25.40:** names that look like mixed lots skip the "did you mean" question (Win32).
+
+
+**v0.25.39:** mixed lots get no unusual-price marks (Win32; WinUI with its mixed-lot work). Checks: Testing.md "0.25.39 checks".
+
+
+**v0.25.38:** the mixed-lot suggestion ignores H&G (see CHANGELOG). Mixed lots otherwise as v0.25.37 below.
+
+
+**v0.25.37:** mixed lots, Win32 only (own file `mixedlots.txt`, new-species question at entry, Manage Names Lot type row). **Not yet in the WinUI edition** (it still adds every new name to `names.txt` silently and does not read `mixedlots.txt`): next step. Open: how `mixedlots.txt` is shared between PCs (same folder rule as `names.txt`, to be decided with the second-PC install). Checks: Testing.md "0.25.37 checks".
+
+**v0.25.36:**
+
+**v0.25.36:** D6 step 5 (WinUI Manage Names moved to its own file, no behaviour change; Jack builds and checks Manage Names still works). Next, agreed with Jack 2026-12-07: mixed-lot flag, stored in a SEPARATE private file, never in `names.txt` (so autocomplete is not polluted); design questions open (see chat).
+
+**v0.25.35:**
 
 **v0.25.35:** Win32 Data Entry: field names as placeholders inside the boxes (label rows removed, list taller), Reconciliation caption lifted. Checks: Testing.md "0.25.35 checks".
 
@@ -67,6 +105,25 @@ Older status notes (v0.10 to v0.23.2) were moved to `ROADMAP_ARCHIVE.md` on 2026
 - Several machines: adding a name should read-merge-write atomically (adds combine); rename/merge is riskier, so allow Manage Names on one PC only.
 - Installed under Program Files, nothing may be written beside the exe: autosave, settings, recent files, backups, history and these lists all move to a ProgramData (or AppData) folder at install time - separate roadmap item.
 - Analysis wants more than clean spelling: never delete aliases (old files map through them on import); room for dates/retired flags; many names embed a form (frozen, smoked, live, whole, H&G, fillets), so later split into base species + form.
+
+## Plan agreed with Jack, 2026-12-09: going to production with two PCs, then PostgreSQL
+
+Facts: production has not started; neither app is on the HP yet (only the Lenovo has test sheets). Both PCs can finalize a day; a day often STARTS on the HP and FINISHES on the Lenovo (sometimes at home). Staff are not technical, so it must be easy. The Linux Dell (PostgreSQL box) and the 2008 R2 server are both on 24/7; the 2008 R2 box holds no data. OneDrive is already shared by both PCs (one account). Jack wants a backup hard drive. Both apps go on the HP (Win32 preferred by Jack; staff who have seen WinUI prefer it).
+
+Decisions:
+- **Files stay local-first** (entry, autosave and Finalize never depend on a network or on PostgreSQL). No live sync, no background copying: the Linux Dell must not be hit all the time.
+- **Mid-day handover = Save As to the shared OneDrive folder, Open on the other PC** (already works). Autosave and `C:\BalancingAct\data` must never be inside OneDrive. Safeguards to build: the Open confirmation shows "Saved <time>" (from the file itself, no format change); the PC name in the title bar; a warning when opening a file while this PC has a NEWER copy of the same day. Staff rule: save to the OneDrive folder, wait for the green tick, then open on the other PC; set the folder to "Always keep on this device".
+- **Finalize** saves locally as now, then copies the finalized file to the central history folder on the Linux Dell (best effort, never blocks Finalize, never overwrites a DIFFERENT file for the same date; if the Linux Dell is off it says "not copied yet" and a catch-up menu item copies the missing days later).
+- **Finalize warns when entry dates differ from the Finalize date** (Jack agreed; this is the 17b policy in the PostgreSQL proposal, default = warn).
+- **Finalized data stays on OUR server, not in Microsoft's cloud (Jack, 2026-12-09).** OneDrive is used ONLY to carry the working sheet between the two PCs (Save As there, Open on the other PC; Jack already does this). Finalized history, `names.txt`, `mixedlots.txt` and the database live on the Linux Dell. An idea to put all shared files in OneDrive was considered and declined for this reason.
+- **Central folder on the Linux Dell** (plain Samba share, standalone Samba account, not joined to the 2008 R2 domain; reachable from the office LAN and Tailscale only). It holds finalized history, `names.txt` and `mixedlots.txt` (each PC keeps a local copy and works without the Linux Dell; adds are read-merge-written). Needs Jack's approval to install Samba and open the firewall port; commands to be written for Jack to run. Only a plain file copy to the share is relied on (the lock / rename / dead-connection tests of the heavier design are not needed). Fallback if Samba disappoints: a cheap NAS.
+- **PostgreSQL does NOT block production.** Finalize never depends on it and the files are the source of truth, so going live first loses nothing: the database loads every finalized day from the central folder later. Keep test sheets out of the live history folder; start the HP with an empty `history\`.
+- **libpq** is Jack's lean; decide after Stage 0 step C5. **Backups:** Jack will get an external drive (files + a pg_dump).
+- **Dropped for now** (build only if it hurts): background sync to the Linux Dell, take-over / read-only mode, offline compare-and-merge, the original-file archive and conflict labels, a per-day lock.
+
+Plain-words glossary for the PostgreSQL proposal's stages: **Stage 0** = read-only inventory (A: finalized files; C: PC facts such as Windows version, Tailscale, ODBC driver; B: the Linux Dell). **Stage 4** = code and tests with no server (finalized sheet -> rows, the name key, weighted average, sale / fee / distributed / mixed-lot counting rules).
+
+Production bar (before the HP goes live): Finalize date warning; Finalize copy to the Linux Dell + catch-up item; shared names with local copy; Open-time "Saved <time>" + newer-copy warning + PC name in the title bar; both apps installable on the HP (WinUI needs a certificate the HP trusts, D2); the Regression pass on the final build on both PCs; the unticked 0.25.15-0.25.17 checks; backup drive. Order: Finalize warning -> Samba share + Finalize copy -> shared names -> Open warnings / PC name -> Stage 4 -> Stage 0 A (Lenovo) and C (both PCs) -> PostgreSQL stages.
 
 ## Next, in order (full audit 2026-11-20, v0.23.2)
 

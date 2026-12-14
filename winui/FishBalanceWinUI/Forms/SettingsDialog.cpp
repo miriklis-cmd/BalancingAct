@@ -159,10 +159,17 @@ namespace winrt::FishBalanceWinUI::implementation
         // v0.25.16: suppliers whose rows are reviewed at Finalize (they carry both real sales and handling fees).
         auto tbHolders = textBox(before.holderSuppliers, 600);
         backupPage.Children().Append(label(L"Handling fees (sales history)", 20));
-        backupPage.Children().Append(label(L"Suppliers to review at Finalize (separate names with ;)", 6));
+        backupPage.Children().Append(label(L"Suppliers to review at Finalise (separate names with ;)", 6));
         backupPage.Children().Append(tbHolders);
-        backupPage.Children().Append(note(L"At Finalize, every priced entry from these suppliers is listed so you can tick the ones that are handling fees. "
+        backupPage.Children().Append(note(L"At Finalise, every priced entry from these suppliers is listed so you can tick the ones that are handling fees. "
                                           L"Leave it empty to turn the review off."));
+        // v0.25.45: the central folder on the Linux Dell; Finalize copies each finalized day into its history folder.
+        auto tbCentral = textBox(before.centralDir, 260);
+        backupPage.Children().Append(label(L"Central folder on the Linux Dell", 20));
+        backupPage.Children().Append(label(L"Folder (for example \\\\192.168.0.5\\fbm); leave blank to switch the central copy off", 6));
+        backupPage.Children().Append(tbCentral);
+        backupPage.Children().Append(note(L"After a day is finalised and saved on this PC, a copy goes into the history folder there. "
+                                          L"A different record for the same day is never replaced. The Supplier and Species lists are also kept in step with the other PC through its shared folder."));
 
         // ---- Display & printing ----
         const int tp = ClampTextPercent(before.textPercent);
@@ -287,6 +294,7 @@ namespace winrt::FishBalanceWinUI::implementation
         now.backupKeep = ClampBackupKeep(intOf(nbKeep, before.backupKeep));
         now.outlierSensitivity = ClampOutlierSensitivity(rbSens.SelectedIndex());
         now.holderSuppliers = CleanHolderSuppliersText(ToStd(tbHolders.Text()));
+        now.centralDir = TrimW(ToStd(tbCentral.Text()));
         const int ti = rbText.SelectedIndex();
         now.textPercent = ti == 1 ? 125 : (ti == 2 ? 150 : 100);
         now.dateStyle = ClampDateStyle(rbDate.SelectedIndex());

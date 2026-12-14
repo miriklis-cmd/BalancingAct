@@ -46,6 +46,17 @@ bool SaveSupplierEmails();
 // v0.13.0 master name lists (names.txt). Load sets g_nameMaster.fileExisted from whether the file was there.
 void LoadNameMaster();
 bool SaveNameMaster();
+void LoadMixedLots();   // v0.25.36: mixedlots.txt (beside names.txt)
+bool SaveMixedLots();
+
+// v0.25.49: the name lists are kept in step with the other PC through the central folder (<central>\shared\).
+// SyncSharedNameLists() does it now (startup, Manage Names opening, the File menu item, and after every save); when the
+// files on this PC were rewritten it reloads the lists in memory. `manualMessage` (optional) gets a plain-words result.
+// An unreachable central folder is never an error; automatic calls then pause for a few minutes so a switched-off
+// Linux Dell cannot slow the app down. g_nameSyncNotify (set by the window) shows the "combined" note and refreshes the boxes.
+#include <functional>
+void SyncSharedNameLists(bool manual, std::wstring* manualMessage = nullptr);
+extern std::function<void(const std::wstring& note)> g_nameSyncNotify;
 // Adds every distinct Supplier / Species in g_entries that is not already in the lists (dateISO "" = unknown).
 // Returns true if anything was added.
 bool AddSheetNamesToMaster(const std::wstring& dateISO);

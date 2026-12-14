@@ -595,3 +595,106 @@ TEST_SUITE("RedateAllEntries v0.25.33") {
         CHECK(RedateAllEntries(v, L"2026-12-05") == 1);
     }
 }
+
+TEST_SUITE("Entry date check at Finalize v0.25.44") {
+    TEST_CASE("no mismatch when every entry carries the Finalize date") {
+        std::vector<Entry> v(3);
+        for (auto& e : v) e.date = L"2026-12-06";
+        const EntryDateCheck c = CheckEntryDatesAgainst(v, L"2026-12-06");
+        CHECK(c.total == 3);
+        CHECK(c.other == 0);
+        CHECK(c.noDate == 0);
+        CHECK_FALSE(c.mismatch());
+        CHECK(CheckEntryDatesAgainst({}, L"2026-12-06").mismatch() == false);
+    }
+    TEST_CASE("Monday entries finalized as Saturday are counted by date, commonest first") {
+        std::vector<Entry> v(6);
+        for (int i = 0; i < 4; i++) v[i].date = L"2026-12-07";
+        v[4].date = L"2026-12-08";
+        v[5].date = L"2026-12-06";
+        const EntryDateCheck c = CheckEntryDatesAgainst(v, L"2026-12-06");
+        CHECK(c.total == 6);
+        CHECK(c.other == 5);
+        CHECK(c.noDate == 0);
+        CHECK(c.mismatch());
+        REQUIRE(c.otherDates.size() == 2);
+        CHECK(c.otherDates[0].first == L"2026-12-07");
+        CHECK(c.otherDates[0].second == 4);
+        CHECK(c.otherDates[1].first == L"2026-12-08");
+    }
+    TEST_CASE("entries with no date are counted separately and still warn") {
+        std::vector<Entry> v(2);
+        v[0].date = L"2026-12-06";
+        const EntryDateCheck c = CheckEntryDatesAgainst(v, L"2026-12-06");
+        CHECK(c.other == 0);
+        CHECK(c.noDate == 1);
+        CHECK(c.mismatch());
+    }
+    TEST_CASE("the warning text names the counts, the dates and the fix") {
+        std::vector<Entry> v(3);
+        v[0].date = L"2026-12-07";
+        v[1].date = L"2026-12-07";
+        v[2].date = L"2026-12-06";
+        const EntryDateCheck c = CheckEntryDatesAgainst(v, L"2026-12-06");
+        const std::wstring m = BuildEntryDateWarning(c, L"Sat 06/12/2026", [](const std::wstring& iso) { return L"<" + iso + L">"; });
+        CHECK(m.find(L"2 of 3 entries are not dated Sat 06/12/2026") != std::wstring::npos);
+        CHECK(m.find(L"2 entries dated <2026-12-07>") != std::wstring::npos);
+        CHECK(m.find(L"Change Date of All Entries") != std::wstring::npos);
+        CHECK(m.find(L"no date") == std::wstring::npos);
+    }
+    TEST_CASE("more than three other dates are summarised") {
+        std::vector<Entry> v(5);
+        v[0].date = L"2026-12-01";
+        v[1].date = L"2026-12-02";
+        v[2].date = L"2026-12-03";
+        v[3].date = L"2026-12-04";
+        v[4].date = L"2026-12-05";
+        const EntryDateCheck c = CheckEntryDatesAgainst(v, L"2026-12-06");
+        const std::wstring m = BuildEntryDateWarning(c, L"6 Dec", [](const std::wstring& iso) { return iso; });
+        CHECK(m.find(L"2 other date(s)") != std::wstring::npos);
+    }
+}
+
+#include "../src/core/CentralCopyLogic.h"
+
+TEST_SUITE("Central copy rules v0.25.45") {
+    using namespace central_copy;
+    TEST_CASE("hash: same bytes same fingerprint, different bytes different, always 16 hex digits") {
+        CHECK(Fnv1a64Hex("abc") == Fnv1a64Hex("abc"));
+        CHECK(Fnv1a64Hex("abc") != Fnv1a64Hex("abd"));
+        CHECK(Fnv1a64Hex("").size() == 16);
+        CHECK(Fnv1a64Hex("a") == "af63dc4c8601ec8c"); // the published FNV-1a 64 value for "a"
+    }
+    TEST_CASE("nothing on the server yet: copy") {
+        CHECK(DecideAction(false, "", "aa", "") == Action::Copy);
+        CHECK(DecideAction(false, "", "aa", "bb") == Action::Copy);
+    }
+    TEST_CASE("the server already has the same file: nothing to do") {
+        CHECK(DecideAction(true, "aa", "aa", "") == Action::AlreadyThere);
+        CHECK(DecideAction(true, "aa", "aa", "zz") == Action::AlreadyThere);
+    }
+    TEST_CASE("a correction: the server file is exactly what this PC sent before, our file has changed: replace") {
+        CHECK(DecideAction(true, "old", "new", "old") == Action::Replace);
+    }
+    TEST_CASE("a different file for the same day that this PC did not send is never replaced") {
+        CHECK(DecideAction(true, "theirs", "ours", "") == Action::Conflict);           // this PC never sent this day
+        CHECK(DecideAction(true, "theirs", "ours", "old") == Action::Conflict);        // the server file changed since we sent ours
+    }
+    TEST_CASE("the ledger round-trips and ignores damaged lines") {
+        Ledger l;
+        l[L"2026-12-06"] = "0123456789abcdef";
+        l[L"2026-12-07"] = "fedcba9876543210";
+        const Ledger back = ParseLedger(BuildLedgerLines(l));
+        CHECK(back == l);
+        const Ledger bad = ParseLedger({ L"", L"nobar", L"|abc", L"2026-12-08|", L"2026-12-09|XYZ", L"2026-12-10|abc123" });
+        CHECK(bad.size() == 1);
+        CHECK(bad.at(L"2026-12-10") == "abc123");
+    }
+    TEST_CASE("only files named like a trading day are catch-up candidates") {
+        CHECK(DayFromHistoryFileName(L"2026-12-06.fbd") == L"2026-12-06");
+        CHECK(DayFromHistoryFileName(L"2026-12-06.fbd.tmp").empty());
+        CHECK(DayFromHistoryFileName(L"backup_2026.fbd").empty());
+        CHECK(DayFromHistoryFileName(L"2026_12-06.fbd").empty());
+        CHECK(DayFromHistoryFileName(L"").empty());
+    }
+}

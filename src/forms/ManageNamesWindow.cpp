@@ -75,12 +75,14 @@ struct ManageRow {
     std::wstring aliases;     // "Blk Flat, Dusky Flathead" - other spellings that mean this name
     bool inMaster = false;
     bool recent = false;      // added to the master list in the last 7 days
+    bool isMixed = false;     // v0.25.36: species only - a mixed lot (mixedlots.txt)
 };
 
 struct UndoSnapshot {
     bool valid = false;
     std::vector<Entry> entries;
     NameMasterData master;
+    MixedLotData mixed;       // v0.25.36
     std::map<std::wstring, std::wstring> emails;
     bool dirty = false;
 };
@@ -93,6 +95,7 @@ HWND g_hNameLbl = nullptr, g_hNameEdit = nullptr, g_hRenameBtn = nullptr, g_hLis
 HWND g_hEmailLbl = nullptr, g_hEmailEdit = nullptr, g_hEmailBtn = nullptr;
 HWND g_hAliasLbl = nullptr, g_hAliasEdit = nullptr, g_hAliasAddBtn = nullptr, g_hAliasRemBtn = nullptr;
 HWND g_hStatus = nullptr, g_hUndoBtn = nullptr, g_hCloseBtn = nullptr;
+HWND g_hMixedLbl = nullptr, g_hMixedInfo = nullptr, g_hMixedBtn = nullptr; // v0.25.36: species only (where the Email row is for suppliers)
 
 bool g_isSupplier = true;
 std::vector<ManageRow> g_rows;
@@ -100,6 +103,8 @@ std::vector<std::wstring> g_dupGroup; // the names the "Tick these" button ticks
 bool g_populating = false;            // true while the list is being rebuilt (ignore its change notifications)
 bool g_settingText = false;           // true while the name/email boxes are being filled in by code
 UndoSnapshot g_undo;
+
+std::wstring g_pendingMixedLot; // v0.25.36: set by ResolveEntryNames when the user chose "mixed lot", used by RecordEntryNames
 
 NameList& CurrentList() { return g_isSupplier ? g_nameMaster.suppliers : g_nameMaster.species; }
 
@@ -127,6 +132,7 @@ void BuildRows() {
             if (em != g_supplierEmails.end()) r.email = em->second;
         }
         r.inMaster = inMaster;
+        r.isMixed = !g_isSupplier && MixedLotHas(g_mixedLots, name);
         {
             const std::vector<std::wstring> al = AliasesOf(list, name);
             for (size_t i = 0; i < al.size(); i++) r.aliases += (i ? L", " : L"") + al[i];
@@ -140,6 +146,13 @@ void BuildRows() {
     std::set<std::wstring> seen;
     for (const std::wstring& n : list.names) {
         if (seen.insert(n).second) addRow(n, true);
+    }
+    // v0.25.36: mixed lots are not in names.txt, but they are listed here (even with no entries on this sheet) so they
+    // can be renamed, merged or un-flagged.
+    if (!g_isSupplier) {
+        for (const std::wstring& n : g_mixedLots.names) {
+            if (seen.insert(n).second) addRow(n, false);
+        }
     }
     for (const auto& kv : counts) {
         if (!kv.first.empty() && seen.insert(kv.first).second) addRow(kv.first, false);
@@ -199,6 +212,25 @@ void RefreshControls() {
     ShowWindow(g_hEmailLbl, g_isSupplier ? SW_SHOW : SW_HIDE);
     ShowWindow(g_hEmailEdit, g_isSupplier ? SW_SHOW : SW_HIDE);
     ShowWindow(g_hEmailBtn, g_isSupplier ? SW_SHOW : SW_HIDE);
+
+    // v0.25.36: the Lot type row takes the Email row's place for species.
+    ShowWindow(g_hMixedLbl, g_isSupplier ? SW_HIDE : SW_SHOW);
+    ShowWindow(g_hMixedInfo, g_isSupplier ? SW_HIDE : SW_SHOW);
+    ShowWindow(g_hMixedBtn, g_isSupplier ? SW_HIDE : SW_SHOW);
+    if (!g_isSupplier) {
+        if (sel < 0) {
+            SetWindowTextW(g_hMixedInfo, L"");
+            SetWindowTextW(g_hMixedBtn, L"Make mixed lot");
+        } else if (g_rows[sel].isMixed) {
+            SetWindowTextW(g_hMixedInfo, L"A mixed lot: kept out of the Species suggestions.");
+            SetWindowTextW(g_hMixedBtn, L"Make normal species");
+        } else {
+            SetWindowTextW(g_hMixedInfo, LooksLikeMixedLotName(g_rows[sel].name)
+                ? L"A normal species. This name looks like a mixed lot - is it?" : L"A normal species.");
+            SetWindowTextW(g_hMixedBtn, L"Make mixed lot");
+        }
+        EnableWindow(g_hMixedBtn, sel >= 0 ? TRUE : FALSE);
+    }
 
     // Add to / Remove from list
     if (sel < 0) {
@@ -278,7 +310,9 @@ void PopulateList(const std::wstring& selectName) {
         ListView_SetItemText(g_hList, (int)i, 1, const_cast<LPWSTR>(cnt.c_str()));
         std::wstring email = r.email.empty() && g_isSupplier ? L"no email saved" : r.email;
         ListView_SetItemText(g_hList, (int)i, 2, const_cast<LPWSTR>(email.c_str()));
-        std::wstring note = !r.inMaster ? L"not in list" : (r.recent ? L"new" : L"");
+        std::wstring note = r.isMixed ? (r.inMaster ? L"mixed lot, in list" : L"mixed lot")
+                          : (!r.inMaster ? L"not in list" : (r.recent ? L"new" : L""));
+        if (!g_isSupplier && !r.isMixed && LooksLikeMixedLotName(r.name)) note += (note.empty() ? L"mixed lot?" : L", mixed lot?");
         ListView_SetItemText(g_hList, (int)i, 3, const_cast<LPWSTR>(r.aliases.c_str()));
         ListView_SetItemText(g_hList, (int)i, 4, const_cast<LPWSTR>(note.c_str()));
     }
@@ -376,6 +410,7 @@ void TakeUndoSnapshot() {
     g_undo.valid = true;
     g_undo.entries = g_entries;
     g_undo.master = g_nameMaster;
+    g_undo.mixed = g_mixedLots; // v0.25.36
     g_undo.emails = g_supplierEmails;
     g_undo.dirty = g_dirty;
 }
@@ -385,6 +420,24 @@ void TakeUndoSnapshot() {
 void ExecuteMerge(const std::vector<std::wstring>& sources, const std::wstring& target, bool isRename = false,
                   bool alsoList = true) {
     TakeUndoSnapshot();
+
+    // v0.25.36: mixed lots (species only). A rename of a mixed lot keeps it a mixed lot under the new name ("rock x" ->
+    // "blk flt x"); a merge into a name that is already a mixed lot stays a mixed lot; a merge into an ordinary species
+    // makes the lot ordinary (the target's own setting wins). The source flags are dropped because those names vanish.
+    // A mixed lot never goes into names.txt, so the list steps below are skipped for it.
+    bool mixedTarget = false;
+    bool mixedChanged = false;
+    if (!g_isSupplier) {
+        bool anySourceMixed = false;
+        for (const std::wstring& s : sources) {
+            if (MixedLotHas(g_mixedLots, s)) anySourceMixed = true;
+        }
+        mixedTarget = MixedLotHas(g_mixedLots, target) || (isRename && anySourceMixed);
+        for (const std::wstring& s : sources) {
+            if (s != target && MixedLotRemove(g_mixedLots, s)) mixedChanged = true; // (a merge lists the kept name among the sources)
+        }
+        if (mixedTarget && MixedLotAdd(g_mixedLots, target, TodayISO())) mixedChanged = true;
+    }
 
     // Email: the kept supplier's own address wins; if it has none, the first address found on the others.
     bool emailsChanged = false;
@@ -416,9 +469,11 @@ void ExecuteMerge(const std::vector<std::wstring>& sources, const std::wstring& 
         }
     }
 
-    if (alsoList) NameListMerge(CurrentList(), sources, target, TodayISO());
+    if (mixedTarget) {
+        // v0.25.36: names.txt is left alone - a mixed lot is not a species-list name.
+    } else if (alsoList) NameListMerge(CurrentList(), sources, target, TodayISO());
     else NameListAdd(CurrentList(), target, TodayISO()); // the kept name must be in the list (no-op if it is)
-    const bool masterSaved = SaveNameMaster();
+    const bool masterSaved = SaveNameMaster() && (!mixedChanged || SaveMixedLots());
     const bool emailsSaved = emailsChanged ? SaveSupplierEmails() : true;
 
     if (g_editIndex != -1) CancelEdit();
@@ -478,6 +533,7 @@ void DoMergeTicked() {
     bool listMerge = true;
     for (int ri : ticked) {
         if (g_rows[ri].inMaster && NameKey(g_rows[ri].name) != NameKey(g_rows[ticked[0]].name)) listMerge = false;
+        if (g_rows[ri].isMixed) listMerge = false; // v0.25.36: a mixed lot is fixed on the sheet only - no alias, no list change
     }
     const int keep = ChooseKeepName(g_hManageWnd, names, counts, best, extra, listMerge);
     if (keep < 0) return; // cancelled - nothing has changed
@@ -520,7 +576,7 @@ void DoRename() {
         const std::wstring msg = L"\"" + existing + L"\" is already in the list.\n\nMerge \"" + oldName + L"\" into \"" +
                                  existing + L"\"? " + EntriesText(g_rows[sel].entries) + L" will change.";
         if (MessageBoxW(g_hManageWnd, msg.c_str(), L"Merge Names", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
-        ExecuteMerge({ oldName }, existing);
+        ExecuteMerge({ oldName }, existing, false, !g_rows[sel].isMixed); // v0.25.36: entries only for a mixed lot
         return;
     }
     ExecuteMerge({ oldName }, newName, true);
@@ -585,6 +641,40 @@ void DoAddRemoveListName() {
     SetStatus(status);
     if (!saved) {
         MessageBoxW(g_hManageWnd, L"Could not save names.txt. The change is in memory only until a later save succeeds.",
+                    L"Save Failed", MB_OK | MB_ICONWARNING);
+    }
+}
+
+// v0.25.36: Make mixed lot / Make normal species (species only). Making a lot mixed takes the name out of names.txt
+// (its aliases go with it, and the status line says so) - except "Mixed" itself, which stays so that the alias "x" can
+// point at it. Making it normal puts it back in the list.
+void DoToggleMixed() {
+    const int sel = SelectedRow();
+    if (sel < 0 || g_isSupplier) return;
+    const std::wstring name = g_rows[sel].name;
+    std::wstring status;
+    TakeUndoSnapshot();
+    if (g_rows[sel].isMixed) {
+        MixedLotRemove(g_mixedLots, name);
+        NameListAdd(g_nameMaster.species, name, TodayISO());
+        status = L"\"" + name + L"\" is now a normal species and is in the list.";
+    } else {
+        MixedLotAdd(g_mixedLots, name, TodayISO());
+        status = L"\"" + name + L"\" is now a mixed lot.";
+        if (NameKey(name) != NameKey(L"Mixed") && NameListHas(g_nameMaster.species, name)) {
+            const std::vector<std::wstring> gone = AliasesOf(g_nameMaster.species, name);
+            NameListRemove(g_nameMaster.species, name);
+            status += L" It was taken out of the species list";
+            if (!gone.empty()) status += L" (" + std::to_wstring(gone.size()) + (gone.size() == 1 ? L" alias" : L" aliases") + L" went with it)";
+            status += L".";
+        }
+    }
+    const bool saved = SaveMixedLots() && SaveNameMaster();
+    RefreshAll(); // the Species drop-down and the unusual-price marks follow the flag
+    PopulateList(name);
+    SetStatus(status);
+    if (!saved) {
+        MessageBoxW(g_hManageWnd, L"Could not save the names files. The change is in memory only until a later save succeeds.",
                     L"Save Failed", MB_OK | MB_ICONWARNING);
     }
 }
@@ -669,11 +759,12 @@ void DoUndo() {
     if (g_editIndex != -1) CancelEdit();
     g_entries = g_undo.entries;
     g_nameMaster = g_undo.master;
+    g_mixedLots = g_undo.mixed; // v0.25.36
     g_supplierEmails = g_undo.emails;
     g_dirty = g_undo.dirty;
     g_undo.valid = false;
     ClearUndoState();
-    const bool a = SaveNameMaster();
+    const bool a = SaveNameMaster() && SaveMixedLots();
     const bool b = SaveSupplierEmails();
     RefreshAll();
     PopulateList(L"");
@@ -733,9 +824,12 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         g_hStatus = MakeControl(L"STATIC", L"", WS_VISIBLE | SS_NOPREFIX | SS_ENDELLIPSIS, 0, hwnd);
         g_hUndoBtn = MakeControl(L"BUTTON", L"Undo", WS_VISIBLE | WS_TABSTOP, ID_MNG_UNDO, hwnd);
         g_hCloseBtn = MakeControl(L"BUTTON", L"Close", WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, ID_MNG_CLOSE, hwnd);
+        g_hMixedLbl = MakeControl(L"STATIC", L"Lot type:", WS_VISIBLE, 0, hwnd);
+        g_hMixedInfo = MakeControl(L"STATIC", L"", WS_VISIBLE | SS_NOPREFIX | SS_ENDELLIPSIS, 0, hwnd);
+        g_hMixedBtn = MakeControl(L"BUTTON", L"Make mixed lot", WS_VISIBLE | WS_TABSTOP, ID_MNG_MIXED, hwnd);
         if (!g_hRadioSupplier || !g_hRadioSpecies || !g_hDupLbl || !g_hDupBtn || !g_hHint || !g_hList || !g_hTickLbl ||
             !g_hMergeBtn || !g_hNameLbl || !g_hNameEdit || !g_hRenameBtn || !g_hListBtn || !g_hEmailLbl ||
-            !g_hEmailEdit || !g_hEmailBtn || !g_hAliasLbl || !g_hAliasEdit || !g_hAliasAddBtn || !g_hAliasRemBtn || !g_hStatus || !g_hUndoBtn || !g_hCloseBtn) {
+            !g_hEmailEdit || !g_hEmailBtn || !g_hAliasLbl || !g_hAliasEdit || !g_hAliasAddBtn || !g_hAliasRemBtn || !g_hStatus || !g_hUndoBtn || !g_hCloseBtn || !g_hMixedLbl || !g_hMixedInfo || !g_hMixedBtn) {
             SetLastError(ERROR_INVALID_WINDOW_HANDLE);
             return -1;
         }
@@ -754,7 +848,7 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         AddColumn(g_hList, 1, L"Entries", 65);
         AddColumn(g_hList, 2, L"Email", 210);
         AddColumn(g_hList, 3, L"Also known as", 170);
-        AddColumn(g_hList, 4, L"", 75);
+        AddColumn(g_hList, 4, L"", 120);
 
         SetWindowSubclass(g_hList, ManageChildSubclassProc, 1, 0);
         SetWindowSubclass(g_hNameEdit, ManageChildSubclassProc, 1, 0);
@@ -792,6 +886,9 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         MoveWindow(g_hEmailLbl, S(15), y2 + S(3), S(50), S(22), TRUE);
         MoveWindow(g_hEmailBtn, btnRight - S(120), y2 - S(1), S(120), S(28), TRUE);
         MoveWindow(g_hEmailEdit, S(115), y2, btnRight - S(120) - S(8) - S(115), S(24), TRUE);
+        MoveWindow(g_hMixedLbl, S(15), y2 + S(3), S(80), S(22), TRUE); // v0.25.36: same row as Email (species have no email)
+        MoveWindow(g_hMixedBtn, btnRight - S(150), y2 - S(1), S(150), S(28), TRUE);
+        MoveWindow(g_hMixedInfo, S(115), y2 + S(3), btnRight - S(150) - S(8) - S(115), S(22), TRUE);
         const int y3 = y2 + S(38);
         MoveWindow(g_hAliasLbl, S(15), y3 + S(3), S(100), S(22), TRUE);
         MoveWindow(g_hAliasRemBtn, btnRight - S(120), y3 - S(1), S(120), S(28), TRUE);
@@ -842,6 +939,7 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             if (id == ID_MNG_DUP_TICK) { DoTickDuplicates(); return 0; }
             if (id == ID_MNG_RENAME) { DoRename(); return 0; }
             if (id == ID_MNG_EMAIL_SAVE) { DoSaveEmail(); return 0; }
+            if (id == ID_MNG_MIXED) { DoToggleMixed(); return 0; }
             if (id == ID_MNG_LISTBTN) { DoAddRemoveListName(); return 0; }
             if (id == ID_MNG_UNDO) { DoUndo(); return 0; }
             if (id == ID_MNG_ALIAS_ADD) { DoAddAlias(); return 0; }
@@ -869,14 +967,45 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 // ---------------------------------------------------------------------------
 
 // Resolves one typed name. Returns false if the user chose to go back and edit. `note` collects what was done.
+// v0.25.36: `isSpecies` turns on mixed-lot handling. A name that is already a mixed lot is accepted quietly; a species
+// name that is new (not in the list, not a mixed lot) asks once whether it belongs in the species list or is a mixed
+// lot. `becameMixed` is set when the user chose "mixed lot" (RecordEntryNames then saves the flag after the entry is added).
 bool ResolveOneName(HWND owner, const wchar_t* kindLower, const wchar_t* kindTitle, NameList& list, std::wstring& name,
-                    std::wstring& note) {
+                    std::wstring& note, bool isSpecies = false, bool* becameMixed = nullptr) {
     const std::wstring typed = name;
+    if (isSpecies) {
+        const std::wstring lot = MixedLotFind(g_mixedLots, typed);
+        if (!lot.empty()) {
+            name = lot;
+            if (lot != CollapseNameSpaces(typed)) {
+                note += std::wstring(kindTitle) + L" \"" + CollapseNameSpaces(typed) + L"\" corrected to \"" + lot + L"\". ";
+            }
+            return true;
+        }
+    }
+    // Asked for a new species name (also after "No" to a near match): list it, or keep it out of the list as a mixed lot.
+    auto askNewSpecies = [&](const std::wstring& newName) -> bool {
+        const std::wstring msg = L"\"" + newName + L"\" is a new species name.\n\n"
+            L"Yes = add it to the species list (it will appear in the suggestions)\n"
+            L"No = save it as a mixed lot (the entry is saved as normal; the name stays out of the suggestions)\n"
+            L"Cancel = go back and edit";
+        const int a = g_nameQuestionHook ? g_nameQuestionHook(L"New Species?")
+                                         : MessageBoxW(owner, msg.c_str(), L"New Species?", MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON1);
+        if (a == IDCANCEL) return false;
+        if (a == IDNO && becameMixed) *becameMixed = true;
+        return true;
+    };
     NameResolution r = ResolveName(list, typed);
+    // v0.25.40 (Jack, 2026-12-07): a species name that looks like a mixed lot ("mlt flat x") skips the "did you mean...?" question
+    // (it only matched the start of an alias such as "mlt") and goes straight to the new-species question.
+    if (isSpecies && r.kind == NameMatch::Near && LooksLikeMixedLotName(r.name)) r.kind = NameMatch::New;
     switch (r.kind) {
     case NameMatch::Exact:
+        name = r.name;
+        break;
     case NameMatch::New:
         name = r.name;
+        if (isSpecies && !NameKey(r.name).empty() && !askNewSpecies(r.name)) return false;
         break;
     case NameMatch::Snapped:
     case NameMatch::Alias:
@@ -901,13 +1030,15 @@ bool ResolveOneName(HWND owner, const wchar_t* kindLower, const wchar_t* kindTit
         msg += L"\n\nYes = use \"" + r.similar[0] + L"\"\nNo = add \"" + r.name + L"\" as a new " + kindLower +
                L"\nCancel = go back and edit";
         const std::wstring title = std::wstring(L"New ") + kindTitle + L"?";
-        const int a = MessageBoxW(owner, msg.c_str(), title.c_str(), MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON1);
+        const int a = g_nameQuestionHook ? g_nameQuestionHook(title)
+                                         : MessageBoxW(owner, msg.c_str(), title.c_str(), MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON1);
         if (a == IDCANCEL) return false;
         if (a == IDYES) {
             name = r.similar[0];
             note += std::wstring(kindTitle) + L" \"" + r.name + L"\" changed to \"" + name + L"\". ";
         } else {
             name = r.name;
+            if (isSpecies && !askNewSpecies(r.name)) return false;
         }
         break;
     }
@@ -926,14 +1057,17 @@ bool ResolveEntryNames(std::wstring& supplier, std::wstring& product, std::wstri
     const std::wstring origSupplier = supplier, origProduct = product;
     std::wstring s = supplier, p = product;
     std::wstring n;
+    g_pendingMixedLot.clear();
     if (!ResolveOneName(g_hMainWnd, L"supplier", L"Supplier", g_nameMaster.suppliers, s, n)) {
         SetFocus(hCmbSupplier);
         return false;
     }
-    if (!ResolveOneName(g_hMainWnd, L"species", L"Species", g_nameMaster.species, p, n)) {
+    bool becameMixed = false;
+    if (!ResolveOneName(g_hMainWnd, L"species", L"Species", g_nameMaster.species, p, n, true, &becameMixed)) {
         SetFocus(hCmbProduct);
         return false;
     }
+    if (becameMixed) g_pendingMixedLot = p;
     supplier = s;
     product = p;
     note += n;
@@ -950,7 +1084,16 @@ void RecordEntryNames(const std::wstring& supplier, const std::wstring& product,
         note += L"New supplier \"" + supplier + L"\" added to the list. ";
         changed = true;
     }
-    if (NameListAdd(g_nameMaster.species, product, today)) {
+    // v0.25.36: a name the user just called a mixed lot is flagged now (the entry has been accepted); a mixed lot is
+    // never added to the species list.
+    if (!g_pendingMixedLot.empty() && NameKey(g_pendingMixedLot) == NameKey(product)) {
+        if (MixedLotAdd(g_mixedLots, product, today)) {
+            note += L"Species \"" + product + L"\" saved as a mixed lot. ";
+            if (!SaveMixedLots()) note += L"(mixedlots.txt could not be saved.) ";
+        }
+    }
+    g_pendingMixedLot.clear();
+    if (!MixedLotHas(g_mixedLots, product) && NameListAdd(g_nameMaster.species, product, today)) {
         note += L"New species \"" + product + L"\" added to the list. ";
         changed = true;
     }
@@ -962,6 +1105,7 @@ void OpenManageNamesWindow() {
         SetForegroundWindow(g_hManageWnd);
         return;
     }
+    SyncSharedNameLists(false); // v0.25.49: pick up the other PC's changes before showing the lists
     EnsureNameMasterSeeded();
 
     static bool classRegistered = false;

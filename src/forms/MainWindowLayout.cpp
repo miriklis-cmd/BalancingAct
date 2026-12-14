@@ -5,6 +5,7 @@
 
 #include "../PlatformWin.h"
 #include <cwchar>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -562,41 +563,68 @@ void PaintLogInit(HWND mainWnd) {
 // darker than the tab page, so each label showed as a bar. We read the page colour straight from the tab (a pixel in its left
 // margin, which no control covers) instead of hard-coding it, so it follows the Windows theme.
 // ---------------------------------------------------------------------------
-HBRUSH TabPageBrush() {
-    static HBRUSH s_brush = nullptr;
-    static COLORREF s_color = CLR_INVALID;
-    static ULONGLONG s_stamp = 0;
+// v0.25.41: the same page-colour brush for any tab control (the Settings window has its own). One cached brush per tab.
+namespace {
+struct PageBrushCache { HBRUSH brush = nullptr; COLORREF color = CLR_INVALID; ULONGLONG stamp = 0; };
+// v0.25.46: a tab page is white or grey in every Windows theme. Once the Settings labels came out pale blue (the single pixel read
+// had caught something else), so a pixel with a colour cast is never accepted as the page colour.
+bool IsNeutralColour(COLORREF c) {
+    const int r = GetRValue(c), g = GetGValue(c), b = GetBValue(c);
+    const int hi = (r > g ? (r > b ? r : b) : (g > b ? g : b));
+    const int lo = (r < g ? (r < b ? r : b) : (g < b ? g : b));
+    return hi - lo <= 10;
+}
+std::map<HWND, PageBrushCache>& PageBrushCaches() {
+    static std::map<HWND, PageBrushCache> m;
+    return m;
+}
+} // namespace
+
+HBRUSH TabPageBrushFor(HWND tab) {
+    if (!tab) return nullptr;
+    PageBrushCache& c = PageBrushCaches()[tab];
     const ULONGLONG now = GetTickCount64();
     // Look again at once while we have no usable colour yet; afterwards at most every quarter second.
-    if (!s_brush || now - s_stamp > 250) {
-        s_stamp = now;
-        if (hTab && IsWindowVisible(hTab)) {
-            // v0.25.32: read the pixel from the MAIN window's DC (not the tab's, whose clip region leaves out the controls above it),
-            // and ignore a button-face grey: that is what the main window shows under the tab BEFORE the tab has painted, which is
+    if (!c.brush || now - c.stamp > 250) {
+        c.stamp = now;
+        if (IsWindowVisible(tab)) {
+            // v0.25.32: read the pixel from the PARENT window's DC (not the tab's, whose clip region leaves out the controls above it),
+            // and ignore a button-face grey: that is what the parent shows under the tab BEFORE the tab has painted, which is
             // exactly what the first label paint of v0.25.31 sampled and then kept.
-            HWND parent = GetParent(hTab);
+            HWND parent = GetParent(tab);
             POINT pt{ S(9), S(110) };
-            MapWindowPoints(hTab, parent, &pt, 1);
+            MapWindowPoints(tab, parent, &pt, 1);
             HDC dc = GetDC(parent);
             if (dc) {
-                const COLORREF c = GetPixel(dc, pt.x, pt.y);
+                const COLORREF px = GetPixel(dc, pt.x, pt.y);
                 ReleaseDC(parent, dc);
-                if (c != CLR_INVALID && c != static_cast<COLORREF>(GetSysColor(COLOR_BTNFACE)) && c != s_color) {
-                    HBRUSH nb = CreateSolidBrush(c);
+                if (px != CLR_INVALID && IsNeutralColour(px) && px != static_cast<COLORREF>(GetSysColor(COLOR_BTNFACE)) && px != c.color) {
+                    HBRUSH nb = CreateSolidBrush(px);
                     if (nb) {
-                        if (s_brush) DeleteObject(s_brush);
-                        s_brush = nb;
-                        s_color = c;
+                        if (c.brush) DeleteObject(c.brush);
+                        c.brush = nb;
+                        c.color = px;
                         wchar_t note[80];
-                        swprintf_s(note, L"TabPageBrush colour RGB(%d,%d,%d)", GetRValue(c), GetGValue(c), GetBValue(c));
+                        swprintf_s(note, L"TabPageBrush colour RGB(%d,%d,%d)", GetRValue(px), GetGValue(px), GetBValue(px));
                         PaintLogNote(note);
                     }
                 }
             }
         }
     }
-    return s_brush;
+    return c.brush;
 }
+
+// Frees the brush kept for a tab that is going away (the Settings window, each time it is closed).
+void ForgetTabPageBrush(HWND tab) {
+    auto& m = PageBrushCaches();
+    auto it = m.find(tab);
+    if (it == m.end()) return;
+    if (it->second.brush) DeleteObject(it->second.brush);
+    m.erase(it);
+}
+
+HBRUSH TabPageBrush() { return TabPageBrushFor(hTab); }
 
 // v0.25.32: ask every label to draw again (called after start-up and after each resize, once the tab has painted).
 static BOOL CALLBACK InvalidateStaticProc(HWND h, LPARAM) {

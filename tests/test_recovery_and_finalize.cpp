@@ -126,7 +126,7 @@ TEST_SUITE("CoordinateFinalizeDay - Finalize Day persistence (Phase 1 / F9)") {
         CHECK(out.kind == FinalizeResultKind::FinalizedClean);
         CHECK(out.finalized);
         CHECK_FALSE(out.dirtyAfter);
-        CHECK(out.message == L"Finalized as 2026-09-30.");
+        CHECK(out.message == L"Finalised as 2026-09-30.");
     }
 
     TEST_CASE("no named file open, history write fails -> nothing is "
@@ -332,7 +332,7 @@ TEST_SUITE("WinUI recovery decisions (v0.25.10, D6 step 3)") {
         CHECK(RecoveredStatusNote(0, false) == L"Recovered your last session from autosave - 0 entries (not linked to a file: use File > Save As to keep it)");
         CHECK(OpenedStatusMessage(L"", 5, L"", 0) == L"Opened - 5 entries");
         CHECK(OpenedStatusMessage(L"Custom", 5, L"", 0) == L"Custom");
-        CHECK(OpenedStatusMessage(L"", 2, L"28/11/2026", 0) == L"Opened - 2 entries - FINALIZED 28/11/2026, locked");
+        CHECK(OpenedStatusMessage(L"", 2, L"28/11/2026", 0) == L"Opened - 2 entries - FINALISED 28/11/2026, locked");
         CHECK(OpenedStatusMessage(L"", 2, L"", 3) == L"Opened - 2 entries (3 unreadable lines skipped)");
     }
     TEST_CASE("ChooseDraftComboItem: the unfocused-combo-looks-blank bug (0.24.11 - 0.24.13)") {

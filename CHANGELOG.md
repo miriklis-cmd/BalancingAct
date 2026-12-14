@@ -30,6 +30,95 @@ for prime time (released).
 ### Tooling
 - New `tools\stage0_scan_fbd.ps1`: read-only scan of `.fbd` files (counts, date and kgs/price statistics, hashes; prints no supplier, species, note or per-row price). Not yet run or tested on Windows.
 
+## [0.25.49] - 2026-12-14
+
+### Added
+- **Shared name lists** (both apps). `names.txt` (suppliers, species, aliases, supplier emails) and `mixedlots.txt` are kept in step between the PCs through the central folder: the shared copies are `<central>\shared\names.txt` and `mixedlots.txt`. Each PC still works from its own local copy; nothing waits on the network, and an unreachable central folder is never an error (automatic syncs then pause for five minutes so a switched-off Linux Dell cannot slow the app down).
+- When it syncs: at start-up (before the lists are loaded), when Manage Names opens, and after every save of either list. New menu item **File > Sync Name Lists with Central Folder** does it on demand and says what happened.
+- The rule (three fingerprints: this PC's file, the shared file, and the shared file as this PC last saw it, in `shared_sync.txt` in the data folder): only the other PC changed it, so take it (renames and deletes included); only this PC changed it, so send it up; both changed it, so combine: names, aliases, dates and email addresses either PC added are kept, this PC's spelling and order first, and a message says so. A name deleted on one PC and still on the other comes back in that case. A new PC with no lists takes the shared ones.
+- New `src/core/NameSyncLogic.h` (the rule and the combine, portable and unit tested), `src/data/NameSync.h` (the file work, header only, shared by both apps), WinUI `Forms/SharedLists.cpp`. Five new unit tests; seven new Windows integration tests against real folders.
+- The Settings note under the central folder box now mentions the lists.
+
+## [0.25.48] - 2026-12-14
+
+### Changed
+- **Australian spelling on screen** in both apps: "Finalise Day", "Un-finalise Day", "Finalised as ...", "Day Finalised", "Already Finalised", "Finalise anyway", "Copy Finalised Days to Central Folder", "unrecognised", and every message and Settings note that used the "-ize" form. Only words people read were changed. File contents (the `FINALIZED=` line), settings keys, window class names, automation ids and code names are unchanged, so old files still open and nothing in the data changes. Older entries in Testing.md and this file still use the old spelling.
+
+## [0.25.47] - 2026-12-14
+
+### Added
+- **Esc cancels** the Settings window and the Finalize Day window (Win32), as Cancel does. (0.25.46 gave them Enter = OK; Esc was left out.) A drop-down list or the date calendar still takes its own Esc first.
+
+## [0.25.46] - 2026-12-09
+
+Changes found while testing 0.25.45 (a changed build must have its own version number: 0.25.45 was first delivered without these).
+
+### Added
+- **Safety net:** before a correction replaces a central record, the old one is kept in `<central>\history\replaced\<date>_<time>.fbd` (if it cannot be kept, nothing is replaced). Catch-up and any later load of the database only read `history\*.fbd`, so `replaced` is never mistaken for a trading day.
+- **Enter clicks OK** in the Settings window and the Finalize Day window (Win32; they are separate windows, so the main message loop now gives the open one its own dialog keys: Enter = OK, Tab = next field). The multi-line Signature box still takes Enter as a new line.
+- **Settings colour fix (Fixed):** the Settings labels and margin once came out pale blue (the one pixel read to guess the tab page colour caught something else). A pixel with a colour cast is no longer accepted as the page colour, and the window keeps checking until the colour has stayed the same for about half a second, repainting if it changes.
+- The "different record" message now reads "Please check with whoever finalised this day before finalising this day again." (it no longer names a person).
+
+## [0.25.45] - 2026-12-09
+
+### Added
+- **Finalize copies each finalized day to the central folder on the Linux Dell** (both apps). New setting "Central folder" (`CENTRALDIR` in settings.txt, for example `\\192.168.0.5\fbm`; blank = off). After the day is saved on this PC, the record is copied to `<central>\history\<date>.fbd`. The day is always saved locally first, and nothing about entry, autosave or Finalize depends on the network: if the Linux Dell cannot be reached the day stays saved and the message says it was NOT copied yet.
+- **A different record for the same day is never replaced.** The copy is made only when nothing is there yet, or when the central file is exactly what this PC itself sent before (a correction). If the central folder holds anything else for that date (another PC's record, or a hand edit) it is left alone and the message says so. This PC keeps a small ledger of what it sent (`central_sent.txt` in the data folder). The copy is read back and compared before it counts as done.
+- **File > Copy Finalized Days to Central Folder** (both apps): copies every finalized day on this PC that the central folder is missing, for days finalized while the Linux Dell was off. The WinUI app looks in the history folder next to the open file as well as the shared data folder's history.
+- New `src/core/CentralCopyLogic.h` (the rules and the 64-bit FNV-1a fingerprint; portable, unit tested), `src/data/CentralCopy.h` (the file work; header only), WinUI `Forms/CentralFolder.cpp`. Seven new unit tests; six new Windows integration tests against real folders.
+- `LINUX_DELL_FILE_SHARE_SETUP.md`: the guide for the Samba share (share `fbm`, account `fbmshare`, home network and Tailscale only).
+
+### Known
+- If the Linux Dell is off, Finalize may pause for a few seconds while Windows gives up on the network address.
+- The Win32 app writes history to `C:\BalancingAct\data\history`; the WinUI app writes it next to the saved file. Both copy to the same central `history` folder.
+
+## [0.25.44] - 2026-12-09
+
+### Added
+- **Finalize warns when entry dates differ from the Finalize date** (both apps; Jack's rule: Sales History uses each entry's own date). Before the day is finalized, if any entry is dated another day (or has no date), a warning names how many entries and which dates, says balances and totals are not affected, and points to Edit > Change Date of All Entries. Win32: Yes/No, default No ("Finalize anyway?"). WinUI: "Finalize anyway" / Cancel, default Cancel (new `Forms/FinalizeChecks.cpp`). The check and the wording are shared in `src/core/FishBalanceCore.h` (`CheckEntryDatesAgainst`, `BuildEntryDateWarning`) with 5 new tests.
+- ROADMAP.md: "Plan agreed with Jack, 2026-12-09" (two-PC production path: files stay local, OneDrive carries the working sheet between PCs only, finalized history / names / database live on the Linux Dell, PostgreSQL does not block production).
+
+## [0.25.43] - 2026-12-08
+
+### Added
+- **WinUI edition: mixed lots** (the Win32 rules from 0.25.36 - 0.25.40). New file `winui/FishBalanceWinUI/Forms/MixedLots.cpp` (unity include, like ManageNamesDialog.cpp): loads/saves the shared `mixedlots.txt`, the "New Species?" question on Add Entry (Add to species list / Mixed lot / Cancel; a mixed-looking name skips "did you mean"), no unusual-price check for mixed lots (`g_isOutlierExempt`), mixed names kept out of the Species drop-down and out of names.txt. Manage Names (species) gets the Lot type row (Make mixed lot / Make normal species), "mixed lot" notes, mixed rows, rename keeps the flag, merge rules, and Undo covers mixed lots. MainWindow.xaml.cpp only gains one-line calls into the new file.
+
+## [0.25.42] - 2026-12-07
+
+### Fixed
+- Win32 autocomplete: typing a complete alias (for example "x" for Mixed) no longer completes to a longer name that starts with it ("Xmas Crabs"). Typing more letters ("xm") still completes as before. New helper `AliasTargetOf` (NameMaster.h) + test.
+- Win32 autocomplete: typing a space after a name start ("cala " on the way to "cala x") no longer re-completes to "Calamari" and swallows the space and next letter.
+- Build fix: SettingsWindow.cpp includes MainWindowLayout.h (C3861 `TabPageBrushFor` in the integration build).
+- Headless integration smoke test: the new-species question (v0.25.37) blocked the hidden test window, so the second entry never saved. New test hook `g_nameQuestionHook` (ManageNamesWindow.h) answers the questions in tests only.
+
+## [0.25.41] - 2026-12-07
+### Fixed
+- Win32 Settings window: the grey bars behind the labels and radio buttons are gone (same cause and fix as the main window in 0.25.31/0.25.32): labels and radio buttons now take the tab page colour, read from the Settings tab itself, and the window repaints shortly after it opens once that colour is known. `TabPageBrushFor(tab)` / `ForgetTabPageBrush(tab)` in `MainWindowLayout.cpp` generalise the main window's `TabPageBrush`.
+
+## [0.25.40] - 2026-12-07
+### Changed
+- A species name that looks like a mixed lot (last word "x", or containing "mix", "&" or the word "and", not H&G) no longer gets the "did you mean ...?" question (e.g. "mlt flat x" matched the start of the alias "mlt"); it goes straight to the new-species question (add to the species list, or save as a mixed lot). Win32.
+
+## [0.25.39] - 2026-12-07
+### Changed
+- **No unusual-price check for mixed lots (Jack, 2026-12-07).** A mixed lot is priced at whatever was agreed for that load, so its prices were being marked as unusual against each other. Rows of a flagged name are never marked now, and a mark already saved on such a row is cleared the next time the screen refreshes (and when the name is flagged). Other species are unchanged. Mechanism: `g_isOutlierExempt` in `FishBalanceCore.h`, set at start-up from the mixed-lot list; `GatherOtherPricesForSpecies` returns no baseline for an exempt name, which flags nothing. Win32 only until the WinUI mixed-lot work (1 more test, 396 total).
+
+## [0.25.38] - 2026-12-07
+### Fixed
+- The Manage Names "mixed lot?" suggestion no longer fires on "H&G" / "H & G" (head and gutted, a form of one species, e.g. "Gemfish H&G"). Found by running the suggestion rule over Jack's real sheets; "Rock & Flat" and "fill & H&G" are still suggested. 1 more test block (395 tests, 1777 assertions).
+
+## [0.25.37] - 2026-12-07
+### Added (Win32 only for now; the WinUI edition follows)
+- **Mixed lots.** A species name that is really several species sold together ("Mixed", "rock x", "rock gar pike") is kept in its own private file, `mixedlots.txt` (beside `names.txt`; one `M|name|date` line each), so it never reaches `names.txt` or the Species suggestions. Jack's rules (2026-12-07): own row on By Species with its own figures (nothing there changes); Total Overview, Breakdown and the books never change; "Mixed" is the one mixed name that may also be in `names.txt`, and "x" is an ordinary alias for it (Jack adds that alias himself).
+- **Entry:** a flagged name is accepted quietly and is not added to the list. A species name that is new (not in the list, not a mixed lot) now asks once: Yes = add to the species list, No = save as a mixed lot (the entry is saved as normal; the name stays out of the suggestions), Cancel = go back and edit. Before this a brand-new name was added silently.
+- **Manage Names (species):** mixed lots are listed (note "mixed lot"); a "Lot type" row with Make mixed lot / Make normal species. Names that look like a mixed lot (last word "x", contains "mix", "&" or the word "and") are only SUGGESTED in the list's note column. Renaming a mixed lot keeps it a mixed lot ("rock x" to "blk flt x"); merging into an ordinary species makes it ordinary; a mixed lot is never added to `names.txt` by a rename or merge, and merging one defaults to "entries only" (no alias). Undo covers the flags too.
+- The Species drop-down no longer offers mixed lot names that are on the open sheet.
+- Code: `MixedLotData` and helpers in `NameMaster.h` (3 new tests, 395 total), `LoadMixedLots` / `SaveMixedLots` in `Storage.cpp`.
+
+## [0.25.36] - 2026-12-07
+### Changed (WinUI code layout only; no behaviour change)
+- D6 step 5: Tools > Manage Supplier / Species Names moved out of `MainWindow.xaml.cpp` into `Forms/ManageNamesDialog.cpp` (the same unity-include rule as `SettingsDialog.cpp`), so the coming mixed-lot work does not make the 4,258-line file bigger. The code is byte for byte the same. Added to the project as a `None` item. The Win32 app is unchanged.
+
 ## [0.25.35] - 2026-12-07
 ### Changed (Win32 Data Entry layout)
 - Supplier, Species, Kgs, Price / kg and Notes show their names as faint placeholder text inside the box (like the WinUI edition) instead of a label row above, and each box has a tooltip with its name. The two label rows are gone, so the entries list is about 40 units taller. "Date" stays as a small label to the left of the date box. The label controls still exist but have no size.

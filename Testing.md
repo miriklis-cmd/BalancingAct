@@ -344,3 +344,134 @@ Run `run_tests.bat` first: expect 390 passing. Use a COPY of a sheet.
 - [ ] W: Edit Selected Row fills the boxes and Add / Update / Duplicate buttons still work; Tab key order is the same as before.
 - [ ] W: the Reconciliation caption sits clear of the Debtor box at 100%, 125% and 150% scaling and with larger text sizes.
 - [ ] W: the first-open label bars (0.25.32) are still gone; combo boxes still draw correctly after open and resize.
+
+## 0.25.36 checks (WinUI: Manage Names moved to its own file)
+
+- [ ] U: the WinUI project builds (Forms\ManageNamesDialog.cpp is a None item, #included at the end of MainWindow.xaml.cpp).
+- [ ] U: Tools > Manage Supplier / Species Names opens; Supplier / Species switch; click a name; rename, merge (tick boxes), add and remove an alias, save an email, Undo: all behave exactly as before.
+
+## 0.25.37 checks (mixed lots, Win32 only - test in the Win32 app; the WinUI edition does not know about them yet)
+
+- [ ] W: Tools > Manage Names > Species: add the alias "x" for "Mixed" yourself (Mixed has to be in the list; use Add to list if it is not). Typing x in Species on Data Entry becomes Mixed with no question.
+- [ ] W: type a brand-new species name: the question appears (Yes = add to list, No = save as a mixed lot, Cancel = back). Cancel leaves the form as it was. Yes: the name is in the Species drop-down afterwards. No: the entry is added, the name is NOT in the drop-down and not in names.txt, and the status note says "saved as a mixed lot".
+- [ ] W: type the same mixed lot name again (also in different capitals): no question, accepted quietly, spelling corrected.
+- [ ] W: Manage Names > Species: the mixed lot shows "mixed lot" in the last column (also when no entry on the sheet uses it). Select a normal species and press Make mixed lot: it leaves the list (status line says so, and how many aliases went with it). Make normal species puts it back in the list.
+- [ ] W: names ending in x, or containing mix, & or "and", show "mixed lot?" as a suggestion only; nothing is flagged until you press the button.
+- [ ] W: rename a mixed lot (rock x to blk flt x): the entries change and the new name is also a mixed lot, not in names.txt. Rename or merge a mixed lot into a normal species such as Black Flathead: it becomes ordinary. Undo restores the entries, names and flags.
+- [ ] W: By Species shows each mixed lot as its own row with its own Avg / Weighted / Highest / Lowest; Total Overview, Breakdown and the books are exactly the same as before.
+- [ ] W: close and reopen the app: mixed lots are remembered (`mixedlots.txt` in the data folder); names.txt has no mixed lot names (except Mixed if you added it).
+
+## 0.25.39 checks (no unusual-price marks on mixed lots, Win32)
+
+- [ ] W: with Mixed flagged (Make mixed lot), enter several Mixed rows at very different prices (say 8.00 and 1.00): none gets the unusual-price mark. An ordinary species with one price far from the rest still does.
+- [ ] W: open an older sheet whose Mix / Mixed rows carried the mark: once Mixed (and Mix, if merged or flagged) is flagged, the marks disappear after the next change on screen.
+- [ ] W: pressing Make normal species brings the check back for that name.
+
+## 0.25.40 checks (Win32)
+
+- [ ] W: type a new species name ending in x that starts like an alias (for example your "mlt" alias plus "flat x"): the first and only question is the new-species one (Yes = add to list, No = save as a mixed lot), not "did you mean ...?".
+- [ ] W: a misspelt ordinary species (no x, no mix) still gets the "did you mean ...?" question.
+
+## 0.25.41 checks (Win32 Settings window)
+
+- [ ] W: Tools > Settings: on every tab (Email, Backups and flags, Display and printing, Data and about) the labels and the radio buttons have no grey bar behind them - the background matches the page. Open it several times, also straight after starting the app.
+- [ ] W: switching tabs, then OK and Cancel, still work; nothing turns black or leaves a patch; the radio button choices still show and change.
+- [ ] W: at larger text sizes and 125% / 150% scaling the same.
+
+## 0.25.42 checks (Win32 autocomplete)
+
+- [ ] W: with the alias "x" for Mixed, type just x in Species: it stays "x" (no Xmas Crabs suggestion); Tab / Add turns it into Mixed.
+- [ ] W: type x then m: it now completes to Xmas Crabs as before.
+- [ ] W: an ordinary prefix (for example "gum") still completes to its name; "mix" still completes to Mixed.
+- [ ] W: type "cala" (it completes to Calamari), then a space, then x: you get "cala x" - the space and x stay.
+- [ ] Run run_tests.bat: the Windows integration smoke test (add, edit, delete, reconcile, save, reload, finalize) passes again.
+
+## 0.25.43 checks (WinUI mixed lots)
+
+- [ ] WinUI builds with no errors (new file Forms\MixedLots.cpp is a "None" item; MainWindow.xaml.cpp includes it at the end).
+- [ ] WinUI: Tools > Manage Names > Species: "Mixed" shows "mixed lot, in list"; the Lot type row shows "A mixed lot: kept out of the Species suggestions." and a Make normal species button. Suppliers: no Lot type row.
+- [ ] WinUI: Add Entry with a brand-new species (for example "test fish"): the "New Species?" question appears. Add to species list = it joins the list and the suggestions. Mixed lot = entry saved, name NOT in the Species drop-down, and names.txt does not contain it (mixedlots.txt does).
+- [ ] WinUI: type a new name ending in x (for example "rock x"): the question comes first with no "did you mean" before it. Cancel adds nothing.
+- [ ] WinUI: type that mixed lot again: accepted with no question.
+- [ ] WinUI: a mixed lot row never shows the price warning mark, even with very different prices.
+- [ ] WinUI: Manage Names, rename a mixed lot ("rock x" to "blk flt x"): entries change, it is still a mixed lot, names.txt unchanged. Undo puts it back.
+- [ ] WinUI: Make mixed lot on an ordinary species takes it out of the Species list; Make normal species puts it back.
+- [ ] Open the same day in the Win32 app: the same names are mixed lots (shared mixedlots.txt).
+
+## 0.25.44 checks (Finalize warns about entry dates)
+
+Run `run_tests.bat` first: expect 402 tests passing in the unit section.
+
+- [ ] W+U: a sheet whose entries are all dated the same day, Finalize with that same date: NO extra warning, Finalize works as before.
+- [ ] W+U: a sheet dated Monday, Finalize and pick the previous Saturday: a warning says how many entries are not dated Saturday, lists the date they carry (Monday), says balances and totals are not affected, and names Edit > Change Date of All Entries. Win32: Yes/No with No selected; WinUI: Cancel selected.
+- [ ] W+U: choose No / Cancel: nothing is finalized and nothing changes. Then Edit > Change Date of All Entries (Date box on Saturday) and Finalize again: no warning.
+- [ ] W+U: choose Yes / "Finalize anyway": the day finalizes exactly as before (the later "already exists" and "Handling fees?" questions still appear when they apply).
+- [ ] W+U: a sheet with entries on three or more different other dates: the list shows the three commonest and "entries on N other date(s)".
+- [ ] W: the dates in the warning follow Settings (day/month format) like the rest of the app.
+
+## 0.25.45 checks (Finalize copies to the central folder)
+
+Use a TEST sheet for all of these (never a real trading day), and a plain local folder first (create `C:\Temp\central` in Explorer). W = Win32 app, U = WinUI app.
+
+Run `run_tests.bat` first: expect 409 tests passing in the unit section, and the Windows integration section passing (it now includes six "central copy" tests).
+
+- [ ] W+U: Settings has a new "Central folder on the Linux Dell" box (Win32: the "Data folder & about" tab; WinUI: the Backups page). It is blank by default. Type `C:\Temp\central`, OK, reopen Settings: it is remembered. Close and reopen the app: still remembered.
+- [ ] W+U: with the box BLANK, Finalize a test day: works exactly as before and says nothing about a central folder.
+- [ ] W+U: with the box set to `C:\Temp\central`, Finalize a test day: the "Day Finalized" message also says "Also copied to the central folder." and `C:\Temp\central\history\<date>.fbd` now exists.
+- [ ] W+U: Un-finalize that day, change nothing, Finalize again: the message says the central folder "already has this exact record".
+- [ ] W+U: Un-finalize, change one entry, Finalize again: the message says the central copy was updated (replaced), and the file in the central folder now has your change.
+- [ ] W+U: open the central file in Notepad, add a letter, save. Un-finalize the day on the app, change an entry, Finalize: the message says NOT copied because the central folder holds a DIFFERENT record; the file in the central folder still has your Notepad letter; the day is still finalized on this PC.
+- [ ] W+U: set the box to a folder that does not exist (for example `C:\Temp\nowhere`), Finalize a test day: the message says NOT copied yet (could not be reached) and the day is still saved and finalized here. The message icon is a warning.
+- [ ] W+U: File > Copy Finalized Days to Central Folder with the box blank: tells you to set the folder in Settings first.
+- [ ] W+U: set the box to `C:\Temp\central` and delete one test day's file from `C:\Temp\central\history`, then File > Copy Finalized Days...: says that day was copied and the rest were already there. Run it again: nothing new is copied.
+- [ ] W+U: File > Copy Finalized Days... with the box set to the missing folder: says it could not be reached and nothing was copied.
+- [ ] U: after Finalizing, a day that was written next to the saved file (the WinUI app puts history beside the file) also arrives in the central folder.
+- [ ] W+U, the real share: set the box to `\\192.168.0.5\fbm` (Lenovo on the home network), Finalize a test day: "Also copied to the central folder." and the file shows in Explorer at `\\192.168.0.5\fbm\history`. Then DELETE that test file from the share (test days must not stay in the live history).
+- [ ] W+U, the real share: with the Linux Dell switched off (or the Lenovo off the home network), Finalize a test day: it pauses for a few seconds at most, the day is saved here, and the message says NOT copied yet. Switch the Linux Dell back on and run File > Copy Finalized Days...: that day arrives. Delete the test file from the share again.
+
+## 0.25.46 checks (Enter = OK, the Settings colour, the replaced-record safety net)
+
+Run `run_tests.bat` first: expect 409 tests passing in the unit section and the Windows integration section passing (the central-copy tests now also check the safety net). Version in the status bar: 0.25.46.
+
+- [ ] W: after a correction replaces a central record (check 5 above), `history\replaced\<date>_<time>.fbd` appears in the central folder holding the OLD record, and the message says so. Finalizing yet another correction adds a second file there.
+- [ ] W: Finalize Day window: press Enter with the date shown: it finalizes (same as clicking OK). Tab moves between the date, OK and Cancel.
+- [ ] W: Settings window: press Enter in a one-line box (for example Subject): it saves and closes (same as OK). In the Signature box, Enter makes a new line and does NOT close the window.
+- [ ] W: open and close Settings about ten times, including straight after starting the app and after a Finalize: the labels and the margin around the tabs are never blue.
+
+## 0.25.47 checks (Esc cancels Settings and Finalize Day)
+
+Status bar shows 0.25.47.
+
+- [ ] W: open Settings, change something (for example the Subject), press Esc: the window closes and the change is NOT saved (reopen Settings to see the old text).
+- [ ] W: open Finalize Day, press Esc: the window closes and nothing is finalized.
+- [ ] W: in Finalize Day, open the date drop-down calendar and press Esc: only the calendar closes; the window stays. A second Esc closes the window.
+- [ ] W: in Settings, open the Printer drop-down (Display and printing tab) and press Esc: only the list closes; a second Esc closes Settings.
+
+## 0.25.48 checks (Australian spelling)
+
+Status bar shows 0.25.48. Older checks in this file still say "Finalize"; on screen it now says "Finalise".
+
+- [ ] W+U: the button on the Data Entry tab reads **Finalise Day**; once a day is finalised the Win32 button reads **Un-finalise Day** (WinUI shows its locked bar).
+- [ ] W+U: Finalise a test day: the message says "Finalised as ...". Win32 message box title: "Day Finalised".
+- [ ] W: Finalise the same date twice: the question is titled "Already Finalised". The status bar on a locked day says "FINALISED (date) - File: ...".
+- [ ] W+U: the File menu item reads "Copy Finalised Days to Central Folder". The Settings note under the central folder box says "finalised days".
+- [ ] W+U: with entries dated differently, Finalise shows the Entry Dates warning ending "Finalise anyway?" (Win32) / button "Finalise anyway" (WinUI).
+- [ ] W+U: open an OLD finalised file (made before this version): it opens, still locked, same totals. Nothing in the file format changed.
+- [ ] W: the Handling fees list's OK button reads "Finalise".
+
+## 0.25.49 checks (shared name lists)
+
+Run `run_tests.bat` first: expect 414 unit tests passing and the Windows integration section passing (seven new "shared name lists" tests). Status bar shows 0.25.49.
+
+All of these work on ONE PC with a test central folder (`C:\Temp\central`, set in Settings) and Notepad playing "the other PC". W = Win32, U = WinUI. Do the whole list in one app, then checks 1, 4 and 5 in the other.
+
+- [ ] W+U: File > Sync Name Lists with Central Folder: says the lists were sent to the central folder. `C:\Temp\central\shared\names.txt` and `mixedlots.txt` now exist. Run it again: says they are already the same.
+- [ ] W+U: clear the central folder box in Settings, File > Sync Name Lists...: tells you to set the central folder first. Put it back.
+- [ ] W+U: set the box to a folder that does not exist: the menu item says the central folder could not be reached and the lists on this PC are unchanged. Typing entries, adding a new supplier and saving all still work at normal speed. Put the box back.
+- [ ] W+U: add a new supplier (Manage Names, or type a new name in an entry and accept it). Open `C:\Temp\central\shared\names.txt` in Notepad: the supplier is in it.
+- [ ] W+U, "the other PC changed it": in Notepad, add the line `S|Test Supplier From Other PC|2026-12-14` to `C:\Temp\central\shared\names.txt` and save. In the app open Manage Names: that supplier is in the Supplier list, and it is also in the Supplier box on Data Entry. Delete it again in Manage Names: it disappears from the shared file too.
+- [ ] W+U, "both changed": close the app. Add the line `S|Local Only Supplier|2026-12-14` to `C:\BalancingAct\data\names.txt` AND the line `S|Shared Only Supplier|2026-12-14` to `C:\Temp\central\shared\names.txt`, save both, start the app. A message says the lists were changed on both PCs and have been combined. Both suppliers are in the list, and the two names.txt files are now identical. Then delete both test suppliers in Manage Names.
+- [ ] W+U, "a PC with no lists" (like the HP on its first run): close the app, rename `C:\BalancingAct\data\names.txt` to `names.txt.aside`, start the app: the Supplier and Species lists fill from the shared copy. Close the app, delete the new `names.txt` and rename `names.txt.aside` back.
+- [ ] W+U, mixed lots: make a new mixed lot (type a new species such as `test rock x` and choose Mixed lot, or Manage Names > Make mixed lot). `C:\Temp\central\shared\mixedlots.txt` now has it. Remove it again.
+- [ ] W+U, the real share: set the Lenovo's central folder to `\\TAILSCALE IP\fbm`, File > Sync Name Lists...: `\\TAILSCALE IP\fbm\shared` now has `names.txt` and `mixedlots.txt`. Then switch Tailscale off (or the Linux Dell): typing entries and saving still work at normal speed, and the menu item says it could not be reached.
+

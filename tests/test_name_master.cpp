@@ -273,3 +273,145 @@ TEST_CASE("GroupKey (reports) and NameKey (typing/merging) agree (v0.17.0)") {
     for (const wchar_t* s : { L"Port Fish Co.", L"S/Mlt", L"J T Gray", L"lyons", L"Lyons ", L"Wgreen" })
         CHECK(GroupKey(s) == NameKey(s));
 }
+
+TEST_SUITE("Mixed lots v0.25.36") {
+    TEST_CASE("flags are matched by NameKey and kept in their own spelling") {
+        MixedLotData d;
+        CHECK(MixedLotAdd(d, L"Rock  x", L"2026-12-07"));
+        CHECK(d.names.size() == 1);
+        CHECK(d.names[0] == L"Rock x");
+        CHECK(MixedLotFind(d, L"rock X") == L"Rock x");
+        CHECK(MixedLotHas(d, L"ROCKX"));
+        CHECK_FALSE(MixedLotHas(d, L"Rock"));
+        CHECK_FALSE(MixedLotAdd(d, L"rock x", L"2026-12-08")); // already flagged
+        CHECK_FALSE(MixedLotAdd(d, L"   ", L"2026-12-08"));
+        CHECK(MixedLotRemove(d, L"ROCK x"));
+        CHECK(d.names.empty());
+        CHECK_FALSE(MixedLotRemove(d, L"rock x"));
+    }
+    TEST_CASE("suggestions: x as the last word, mix, & and the word and - never a plain name") {
+        CHECK(LooksLikeMixedLotName(L"rock x"));
+        CHECK(LooksLikeMixedLotName(L"Flounder X"));
+        CHECK(LooksLikeMixedLotName(L"x"));
+        CHECK(LooksLikeMixedLotName(L"Mixed"));
+        CHECK(LooksLikeMixedLotName(L"Skate & Gar"));
+        CHECK(LooksLikeMixedLotName(L"skate and gar"));
+        CHECK_FALSE(LooksLikeMixedLotName(L"Gemfish H&G"));  // head and gutted is a form of one species
+        CHECK_FALSE(LooksLikeMixedLotName(L"H & G Sardines"));
+        CHECK(LooksLikeMixedLotName(L"fill & H&G"));         // the first & is still a real "and"
+        CHECK(LooksLikeMixedLotName(L"Rock & Flat"));
+        CHECK_FALSE(LooksLikeMixedLotName(L"Boxfish"));      // an x inside a word does not count
+        CHECK_FALSE(LooksLikeMixedLotName(L"Barramundi"));
+        CHECK_FALSE(LooksLikeMixedLotName(L"Sandy"));        // "and" inside a word does not count
+        CHECK_FALSE(LooksLikeMixedLotName(L""));
+        CHECK_FALSE(LooksLikeMixedLotName(L"rock gar pike")); // only Jack can say this one is a mix
+    }
+    TEST_CASE("file lines round-trip and bad lines are skipped") {
+        MixedLotData d;
+        MixedLotAdd(d, L"Mixed", L"2026-12-07");
+        MixedLotAdd(d, L"rock x", L"");
+        const std::vector<std::wstring> lines = BuildMixedLotLines(d);
+        REQUIRE(lines.size() == 2);
+        CHECK(lines[0] == L"M|Mixed|2026-12-07");
+        CHECK(lines[1] == L"M|rock x|");
+        MixedLotData back;
+        ParseMixedLotLines({ L"M|Mixed|2026-12-07", L"junk", L"S|Port|2026-01-01", L"M||2026-01-01", L"M|rock x|", L"M|mixed|2026-12-09" }, back);
+        REQUIRE(back.names.size() == 2);
+        CHECK(back.names[0] == L"Mixed");
+        CHECK(back.added[L"Mixed"] == L"2026-12-07");
+        CHECK(back.names[1] == L"rock x");
+    }
+}
+
+TEST_SUITE("Mixed lots have no unusual-price check v0.25.39") {
+    TEST_CASE("an exempt species gets no baseline, so nothing is flagged") {
+        std::vector<Entry> v;
+        for (double p : { 8.0, 8.0, 8.0, 8.0, 1.0 }) { Entry e; e.product = L"Mixed"; e.price = p; v.push_back(e); }
+        for (double p : { 8.0, 8.0, 8.0, 8.0, 1.0 }) { Entry e; e.product = L"Snapper"; e.price = p; v.push_back(e); }
+        g_isOutlierExempt = [](const std::wstring& n) { return GroupKey(n) == GroupKey(L"Mixed"); };
+        ReevaluateOutlierFlagsForSpecies(v, L"Mixed");
+        ReevaluateOutlierFlagsForSpecies(v, L"Snapper");
+        g_isOutlierExempt = nullptr;
+        for (int i = 0; i < 5; i++) CHECK_FALSE(v[i].priceFlagged);   // Mixed: the $1 is fine
+        CHECK(v[9].priceFlagged);                                       // Snapper: the $1 is still unusual
+    }
+}
+
+TEST_CASE("AliasTargetOf finds a complete alias only v0.25.42") {
+    NameList l = MakeList({ L"Mixed", L"Xmas Crabs" });
+    NameListAddAlias(l, L"x", L"Mixed");
+    CHECK(AliasTargetOf(l, L"x") == L"Mixed");
+    CHECK(AliasTargetOf(l, L"X") == L"Mixed");
+    CHECK(AliasTargetOf(l, L"xm").empty());
+    CHECK(AliasTargetOf(l, L"Xmas Crabs").empty());   // a name, not an alias
+    CHECK(AliasTargetOf(l, L"").empty());
+}
+
+#include "../src/core/NameSyncLogic.h"
+
+TEST_SUITE("Shared name lists v0.25.49") {
+    using namespace name_sync;
+    TEST_CASE("which side changed decides what happens") {
+        CHECK(Decide(false, "", false, "", "") == Action::Nothing);           // nothing anywhere
+        CHECK(Decide(false, "", true, "L", "") == Action::PushLocal);         // shared file missing: create it
+        CHECK(Decide(true, "S", false, "", "") == Action::TakeShared);        // new PC: take the shared lists
+        CHECK(Decide(true, "X", true, "X", "") == Action::Nothing);           // identical
+        CHECK(Decide(true, "S", true, "L", "") == Action::Merge);             // never synced, they differ
+        CHECK(Decide(true, "B", true, "L", "B") == Action::PushLocal);        // only this PC changed
+        CHECK(Decide(true, "S", true, "B", "B") == Action::TakeShared);       // only the other PC changed
+        CHECK(Decide(true, "S", true, "L", "B") == Action::Merge);            // both changed
+    }
+    TEST_CASE("merging keeps names either PC added, this PC's spelling and order first") {
+        NameMasterData a, b;
+        NameListAdd(a.suppliers, L"Corbin", L"2026-01-01");
+        NameListAdd(a.suppliers, L"Port Fish Co.", L"2026-01-02");
+        NameListAdd(b.suppliers, L"port fish co", L"2026-01-02");   // same name, different spelling
+        NameListAdd(b.suppliers, L"Yardley Sea Farms", L"2026-02-01");
+        NameListAdd(a.species, L"Snapper", L"2026-01-01");
+        NameListAdd(b.species, L"Whiting", L"2026-02-02");
+        const NameMasterData m = MergeNames(a, b);
+        REQUIRE(m.suppliers.names.size() == 3);
+        CHECK(m.suppliers.names[0] == L"Corbin");
+        CHECK(m.suppliers.names[1] == L"Port Fish Co.");   // this PC's spelling, not added twice
+        CHECK(m.suppliers.names[2] == L"Yardley Sea Farms");
+        CHECK(m.species.names.size() == 2);
+    }
+    TEST_CASE("merging fills in a missing email and date, never overwrites this PC's") {
+        NameMasterData a, b;
+        NameListAdd(a.suppliers, L"Corbin", L"");
+        NameListAdd(a.suppliers, L"Jevans and Son", L"2026-01-01");
+        a.suppliers.emails[L"Jevans and Son"] = L"mine@example.com";
+        NameListAdd(b.suppliers, L"Corbin", L"2026-03-03");
+        b.suppliers.emails[L"Corbin"] = L"corbin@example.com";
+        NameListAdd(b.suppliers, L"Jevans and Son", L"2026-01-01");
+        b.suppliers.emails[L"Jevans and Son"] = L"theirs@example.com";
+        const NameMasterData m = MergeNames(a, b);
+        CHECK(m.suppliers.added.at(L"Corbin") == L"2026-03-03");
+        CHECK(m.suppliers.emails.at(L"Corbin") == L"corbin@example.com");
+        CHECK(m.suppliers.emails.at(L"Jevans and Son") == L"mine@example.com");
+    }
+    TEST_CASE("merging aliases: added when the target exists, this PC's wins, a real name is never shadowed") {
+        NameMasterData a, b;
+        NameListAdd(a.species, L"Snapper", L"");
+        NameListAdd(b.species, L"Snapper", L"");
+        NameListAdd(b.species, L"Whiting", L"");
+        b.species.aliases[L"snaper"] = L"Snapper";
+        b.species.aliases[L"whiting"] = L"Snapper";      // would shadow the real name Whiting once it is merged in
+        b.species.aliases[L"lost"] = L"Nothing Here";    // target not in the list
+        a.species.aliases[L"snaper"] = L"Snapper";
+        const NameMasterData m = MergeNames(a, b);
+        CHECK(m.species.aliases.size() == 1);
+        CHECK(m.species.aliases.at(L"snaper") == L"Snapper");
+    }
+    TEST_CASE("mixed lots merge by name key") {
+        MixedLotData a, b;
+        MixedLotAdd(a, L"rock x", L"2026-12-01");
+        MixedLotAdd(b, L"Rock X", L"2026-12-02");
+        MixedLotAdd(b, L"flounder x", L"2026-12-03");
+        const MixedLotData m = MergeMixed(a, b);
+        REQUIRE(m.names.size() == 2);
+        CHECK(m.names[0] == L"rock x");
+        CHECK(m.names[1] == L"flounder x");
+    }
+}
+

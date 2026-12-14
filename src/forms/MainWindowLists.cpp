@@ -42,6 +42,7 @@ void RefreshCombos() {
     std::vector<std::wstring> sups = g_nameMaster.suppliers.names, prods = g_nameMaster.species.names;
     for (auto& e : g_entries) {
         if (std::find(sups.begin(), sups.end(), e.supplier) == sups.end()) sups.push_back(e.supplier);
+        if (MixedLotHas(g_mixedLots, e.product)) continue; // v0.25.36: mixed lots stay out of the suggestions
         if (std::find(prods.begin(), prods.end(), e.product) == prods.end()) prods.push_back(e.product);
     }
     std::sort(sups.begin(), sups.end());
@@ -84,7 +85,12 @@ void ComboAutoComplete(HWND combo, int& prevLen) {
     // v0.17.2: an ALIAS that starts with exactly what was typed ("s/m" -> alias "S/Mlt") beats the letters-only
     // name match below, which would otherwise grab "Sml Garfish" for "s/m".
     const NameList& acList = (combo == hCmbSupplier) ? g_nameMaster.suppliers : g_nameMaster.species;
-    if (idx == CB_ERR && FindAliasStartingWith(acList, text).empty()) {
+    // v0.25.42: what was typed is a complete alias ("x" -> Mixed): never pull it onto a longer name that merely starts with it.
+    const std::wstring exactAliasTarget = AliasTargetOf(acList, text);
+    // v0.25.42: a typed trailing space means the person has moved on to the next word ("cala " then "x"): never pull that onto a
+    // name that merely matches the letters ("Calamari"), which would swallow the space and the next letter.
+    const bool endsWithSpace = !text.empty() && text.back() == L' ';
+    if (idx == CB_ERR && !endsWithSpace && exactAliasTarget.empty() && FindAliasStartingWith(acList, text).empty()) {
         // v0.17.1: no name starts with the exact text, but one may start with the same LETTERS ("jtm" -> "J T Gray").
         std::vector<std::wstring> items;
         const LRESULT n = SendMessageW(combo, CB_GETCOUNT, 0, 0);
@@ -121,6 +127,7 @@ void ComboAutoComplete(HWND combo, int& prevLen) {
         fullText = FindAliasStartingWith(list, text);
     }
     if (fullText.size() <= text.size()) return;
+    if (!exactAliasTarget.empty() && NameKey(fullText) != NameKey(exactAliasTarget)) return;
 
     g_acBusy = true;
     SetWindowTextW(combo, fullText.c_str());

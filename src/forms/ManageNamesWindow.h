@@ -13,5 +13,9 @@ void OpenManageNamesWindow();
 //    On success `supplier`/`product` hold the names to store and `note` gets a sentence per correction.
 //  - RecordEntryNames: call once the entry is really committed; adds any name that is new to the lists, silently
 //    (the sentence is appended to `note`).
+// v0.25.42: test hook. When set, the entry-time name questions ("New Species?", "New Supplier?" ...) are answered by it
+// (given the dialog title) instead of showing a message box, so the headless smoke test never blocks on a dialog.
+inline int (*g_nameQuestionHook)(const std::wstring& title) = nullptr;
+
 bool ResolveEntryNames(std::wstring& supplier, std::wstring& product, std::wstring& note);
 void RecordEntryNames(const std::wstring& supplier, const std::wstring& product, std::wstring& note);

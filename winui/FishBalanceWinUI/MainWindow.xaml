@@ -90,6 +90,8 @@
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
                 <MenuFlyoutItem Text="Restore from Backup..." Click="RestoreBackup_Click" />
+                <MenuFlyoutItem Text="Copy Finalised Days to Central Folder" Click="CopyFinalizedToCentral_Click" />
+                <MenuFlyoutItem Text="Sync Name Lists with Central Folder" Click="SyncNameLists_Click" />
                 <MenuFlyoutSubItem x:Name="RecentMenu" Text="Recent Files" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Export to CSV..." Click="ExportCsv_Click" />
@@ -569,7 +571,7 @@
                                            FontWeight="SemiBold" VerticalAlignment="Center" />
 
                                 <Button x:Name="FinalizeButton" AutomationProperties.AutomationId="FinalizeButton" Grid.Row="1" Grid.RowSpan="2" Grid.Column="9"
-                                        Content="Finalize Day" VerticalAlignment="Center" MinHeight="36" MinWidth="140"
+                                        Content="Finalise Day" VerticalAlignment="Center" MinHeight="36" MinWidth="140"
                                         Click="Finalize_Click" />
 
                             </Grid>

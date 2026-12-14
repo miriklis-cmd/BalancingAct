@@ -1185,9 +1185,15 @@ inline void ReevaluateOutlierFlagsForSpeciesOnDate(std::vector<Entry>& entries,
 // supplier. Everything else about the check (minimum of 4 other prices,
 // Tukey fence, 20% floor, never blocks the entry) is unchanged.
 // ---------------------------------------------------------------------------
+// v0.25.39 (Jack, 2026-12-07): a mixed lot is priced by whatever was agreed for that load, so its prices are never
+// "unusual". The app points this at its mixed-lot list at start-up; a name for which it returns true gets an empty
+// baseline below, and an empty baseline never flags anything (every caller, including Reevaluate..., goes through here).
+inline bool (*g_isOutlierExempt)(const std::wstring& product) = nullptr;
+
 inline std::vector<double> GatherOtherPricesForSpecies(
         const std::vector<Entry>& entries, const std::wstring& product, int excludeIndex) {
     std::vector<double> prices;
+    if (g_isOutlierExempt && g_isOutlierExempt(product)) return prices;
     for (size_t i = 0; i < entries.size(); i++) {
         if ((int)i == excludeIndex) continue;
         if (GroupKey(entries[i].product) == GroupKey(product)) prices.push_back(entries[i].price);
@@ -1763,7 +1769,7 @@ inline FbdLoadResult ParseFbdContent(const std::wstring& all) {
             // harmless and ignored (matches the !line.empty() guard already
             // used for rows inside BEGIN/END).
             return reject(FbdErrorCode::UnexpectedContentOutsideDataSection, lineNo,
-                L"unrecognized content outside the BEGIN/END data section");
+                L"unrecognised content outside the BEGIN/END data section");
         }
     }
 
@@ -2003,7 +2009,7 @@ inline FinalizeOutcome CoordinateFinalizeDay(const FinalizePersistencePorts& por
         if (!namedOk) {
             out.kind = FinalizeResultKind::FinalizedNamedFileSyncFailed;
             out.dirtyAfter = true; // the open file no longer matches what was just finalized
-            out.message = L"Finalized as " + isoDate + L". The permanent history record was saved "
+            out.message = L"Finalised as " + isoDate + L". The permanent history record was saved "
                           L"successfully, but the open file could not be re-saved to match it: " +
                           namedErr + L".\nUse File > Save to retry before closing the app.";
             return out;
@@ -2011,7 +2017,7 @@ inline FinalizeOutcome CoordinateFinalizeDay(const FinalizePersistencePorts& por
     }
     out.kind = FinalizeResultKind::FinalizedClean;
     out.dirtyAfter = false;
-    out.message = L"Finalized as " + isoDate + L".";
+    out.message = L"Finalised as " + isoDate + L".";
     return out;
 }
 
@@ -2383,7 +2389,7 @@ inline std::wstring RecoveredStatusNote(size_t entryCount, bool linkedToNamedFil
 inline std::wstring OpenedStatusMessage(const std::wstring& statusNote, size_t entryCount,
                                         const std::wstring& finalizedDisplayDate, int skippedLines) {
     std::wstring msg = statusNote.empty() ? (L"Opened - " + std::to_wstring(entryCount) + L" entries") : statusNote;
-    if (!finalizedDisplayDate.empty()) msg += L" - FINALIZED " + finalizedDisplayDate + L", locked";
+    if (!finalizedDisplayDate.empty()) msg += L" - FINALISED " + finalizedDisplayDate + L", locked";
     if (skippedLines > 0) msg += L" (" + std::to_wstring(skippedLines) + L" unreadable lines skipped)";
     return msg;
 }
@@ -2458,6 +2464,54 @@ inline int RedateAllEntries(std::vector<Entry>& entries, const std::wstring& new
         if (e.date != newIso) { e.date = newIso; changed++; }
     }
     return changed;
+}
+
+// v0.25.44: Finalize date check. Sales History uses each entry's OWN date, so before a day is finalized the app warns when
+// entries are dated something other than the Finalize date (the classic case: Saturday's sheet entered on Monday with the
+// Date box left on Monday). Nothing about balances or totals depends on it, so this is a warning, never a block.
+struct EntryDateCheck {
+    int total = 0;
+    int other = 0;                                              // entries dated something other than the Finalize date
+    int noDate = 0;                                             // entries with no date at all (old files)
+    std::vector<std::pair<std::wstring, int>> otherDates;       // distinct other dates, commonest first (ISO, count)
+    bool mismatch() const { return other + noDate > 0; }
+};
+
+inline EntryDateCheck CheckEntryDatesAgainst(const std::vector<Entry>& entries, const std::wstring& finalizeIso) {
+    EntryDateCheck c;
+    std::map<std::wstring, int> counts;
+    for (const auto& e : entries) {
+        c.total++;
+        if (e.date.empty()) { c.noDate++; continue; }
+        if (e.date != finalizeIso) { c.other++; counts[e.date]++; }
+    }
+    c.otherDates.assign(counts.begin(), counts.end());
+    std::stable_sort(c.otherDates.begin(), c.otherDates.end(),
+        [](const std::pair<std::wstring, int>& a, const std::pair<std::wstring, int>& b) { return a.second > b.second; });
+    return c;
+}
+
+// The text both apps show. `finalizeShown` and `show` format dates the way the app's date setting says. No question is
+// asked here (Win32 adds "Finalize anyway?"; WinUI has the buttons).
+inline std::wstring BuildEntryDateWarning(const EntryDateCheck& c, const std::wstring& finalizeShown,
+                                          const std::function<std::wstring(const std::wstring&)>& show) {
+    const int bad = c.other + c.noDate;
+    std::wstring m = std::to_wstring(bad) + L" of " + std::to_wstring(c.total) + (c.total == 1 ? L" entry is" : L" entries are") +
+                     L" not dated " + finalizeShown + L":\n";
+    size_t shownCount = 0;
+    for (const auto& d : c.otherDates) {
+        if (shownCount == 3) break;
+        m += L"\n   " + std::to_wstring(d.second) + (d.second == 1 ? L" entry" : L" entries") + L" dated " + show(d.first);
+        ++shownCount;
+    }
+    if (c.otherDates.size() > shownCount)
+        m += L"\n   and entries on " + std::to_wstring(c.otherDates.size() - shownCount) + L" other date(s)";
+    if (c.noDate > 0)
+        m += L"\n   " + std::to_wstring(c.noDate) + (c.noDate == 1 ? L" entry has" : L" entries have") + L" no date";
+    m += L"\n\nThe balance and every total are not affected, but Sales History uses each entry's own date.\n\n"
+         L"To fix it: cancel, set the Date box on the Data Entry tab to " + finalizeShown +
+         L", then use Edit > Change Date of All Entries.";
+    return m;
 }
 
 // v0.23.0: the date an email should carry = the sheet's own date (the date picker value on its entries), NOT the

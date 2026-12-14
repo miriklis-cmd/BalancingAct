@@ -335,3 +335,11 @@ understood:
 - **Name matching ignores capitals, spaces and punctuation (Jack's design, v0.13.x).** Supplier / Species names and aliases are compared on letters and digits only, so `S/Mlt`, `s mlt` and `Smlt` are the same spelling. An alias therefore cannot coexist with another alias or name that differs only in those ways: adding `Smlt` when `S/Mlt` exists replaces it (Manage Names says so in the status line); an alias that matches a real name that way is refused. Two aliases for one name must differ in at least one letter or digit. **Reports follow the same rule (v0.17.0):** `lyons` and `Lyons` are one supplier in the Overview, Breakdown, By Species, drill-down, print, emails and CSV, shown under the master-list spelling (else the most common one); the stored entries keep their original spelling.
 
 - **Books can be corrected after the fact, and the first entry asks for one (v0.16.0).** A row's book is only a label (it never changes a total), so moving rows between books, or out of any book, is allowed on an open sheet and is blocked on a finalized day like every other edit. The first new entry on an empty sheet with no current book asks which book it is in; Cancel adds nothing.
+
+## Mixed lots (v0.25.37, Jack 2026-12-07)
+
+- A mixed lot is a species name that is really several species sold at one price ("Mixed", "rock x", "rock gar pike"). It is flagged once, by name, and kept in its own file (`mixedlots.txt`), never in `names.txt`, so it does not appear in the Species suggestions. "Mixed" itself may also be in `names.txt`; the letter x alone is an ordinary alias for it (`20kg x $1` is 20 kg Mixed at $1).
+- A flagged name is accepted at entry without a question. A species name that is new to both files asks once: add to the species list, or save as a mixed lot.
+- Only Jack decides what is a mixed lot: Manage Names suggests names (last word "x", containing "mix", "&" or the word "and") but never flags by itself.
+- Each mixed lot keeps its own row and its own figures on By Species. Total Overview, Breakdown and the books never read the flag (they are checked against the fishermen's manifests). The flag is for the suggestions list and, later, to keep mixed lots out of a real species' prices in Sales History.
+- Renaming a mixed lot keeps the flag on the new name; merging into an ordinary species makes it ordinary.

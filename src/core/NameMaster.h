@@ -257,6 +257,17 @@ inline NameResolution ResolveName(const NameList& list, const std::wstring& type
     return r;
 }
 
+// v0.25.42: the canonical name when `typed` is EXACTLY an alias (same key), or "" if not. Auto-complete uses it so a
+// finished alias such as "x" is not pulled onto a longer name that merely starts with it ("Xmas Crabs").
+inline std::wstring AliasTargetOf(const NameList& list, const std::wstring& typed) {
+    const std::wstring key = NameKey(typed);
+    if (key.empty()) return std::wstring();
+    for (const auto& kv : list.aliases) {
+        if (NameKey(kv.first) == key && NameListHas(list, kv.second)) return kv.second;
+    }
+    return std::wstring();
+}
+
 // Auto-complete helper: the first alias (alphabetically, ignoring case) that starts with what has been typed, or
 // "" if none. Only aliases whose target is still in the list count.
 inline std::wstring FindAliasStartingWith(const NameList& list, const std::wstring& typed) {
@@ -416,5 +427,94 @@ inline void SyncListEmails(NameList& list, const std::map<std::wstring, std::wst
     list.emails.clear();
     for (const auto& kv : addresses) {
         if (!kv.second.empty() && NameListHas(list, kv.first)) list.emails[kv.first] = kv.second;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// v0.25.36: mixed lots (Jack, 2026-12-07).
+//
+// A mixed lot is a species name that is really several species sold together at one price ("Mixed", "rock x",
+// "flounder x", "rock gar pike"). Such names must NOT be in names.txt - they would flood the Species suggestions - so
+// they live in their own file, mixedlots.txt, beside it, one line each:  M|name|date added
+// "Mixed" itself is the one mixed name that is also allowed in names.txt (so the alias "x" -> "Mixed" can exist).
+// A flagged name is accepted at entry without a question and is never added to the species list. The flag is looked up
+// by NameKey, so capitals, spacing and punctuation do not matter. Totals, Overview, Breakdown and the books never read it.
+// ---------------------------------------------------------------------------
+struct MixedLotData {
+    std::vector<std::wstring> names;               // the flagged spellings, in the order they were added
+    std::map<std::wstring, std::wstring> added;    // name -> "YYYY-MM-DD" (may be empty)
+};
+
+// The stored spelling of the flagged name that `typed` matches (same NameKey), or "" if it is not flagged.
+inline std::wstring MixedLotFind(const MixedLotData& d, const std::wstring& typed) {
+    const std::wstring key = NameKey(typed);
+    if (key.empty()) return std::wstring();
+    for (const std::wstring& n : d.names) {
+        if (NameKey(n) == key) return n;
+    }
+    return std::wstring();
+}
+
+inline bool MixedLotHas(const MixedLotData& d, const std::wstring& name) { return !MixedLotFind(d, name).empty(); }
+
+// Flags a name (no-op if already flagged or empty). Returns true if it was new.
+inline bool MixedLotAdd(MixedLotData& d, const std::wstring& name, const std::wstring& dateISO) {
+    const std::wstring clean = CollapseNameSpaces(name);
+    if (NameKey(clean).empty() || MixedLotHas(d, clean)) return false;
+    d.names.push_back(clean);
+    d.added[clean] = dateISO;
+    return true;
+}
+
+// Un-flags a name. Returns true if it was flagged.
+inline bool MixedLotRemove(MixedLotData& d, const std::wstring& name) {
+    const std::wstring stored = MixedLotFind(d, name);
+    if (stored.empty()) return false;
+    d.names.erase(std::remove(d.names.begin(), d.names.end(), stored), d.names.end());
+    d.added.erase(stored);
+    return true;
+}
+
+// Manage Names only SUGGESTS candidates, never flags by itself: ends in "x" as a word ("rock x"), contains "mix",
+// "&" or the word "and". Whether a name like "rock gar pike" is a mixed lot is only ever Jack's decision.
+inline bool LooksLikeMixedLotName(const std::wstring& name) {
+    std::wstring s = L" ";
+    for (wchar_t c : CollapseNameSpaces(name)) s += (c >= L'A' && c <= L'Z') ? (wchar_t)(c - L'A' + L'a') : c;
+    s += L" ";
+    if (s.size() <= 2) return false;
+    if (s.find(L"mix") != std::wstring::npos) return true;
+    // "H&G" / "H & G" (head and gutted) is a form of one species, not a mix, so those do not count as an "&".
+    for (const wchar_t* hg : { L"h & g", L"h&g" }) {
+        const std::wstring needle = hg;
+        size_t at;
+        while ((at = s.find(needle)) != std::wstring::npos) s.replace(at, needle.size(), L"hg");
+    }
+    if (s.find(L"&") != std::wstring::npos) return true;
+    if (s.find(L" and ") != std::wstring::npos) return true;
+    if (s.size() >= 3 && s.compare(s.size() - 3, 3, L" x ") == 0) return true; // last word is "x" (including a lone "x")
+    return false;
+}
+
+inline std::vector<std::wstring> BuildMixedLotLines(const MixedLotData& d) {
+    std::vector<std::wstring> lines;
+    for (const std::wstring& n : d.names) {
+        auto it = d.added.find(n);
+        lines.push_back(L"M|" + n + L"|" + (it != d.added.end() ? it->second : std::wstring()));
+    }
+    return lines;
+}
+
+// Like names.txt: a line this app could not have written is skipped, not fatal.
+inline void ParseMixedLotLines(const std::vector<std::wstring>& lines, MixedLotData& out) {
+    out = MixedLotData();
+    for (const std::wstring& line : lines) {
+        const size_t p1 = line.find(L'|');
+        if (p1 == std::wstring::npos || line.substr(0, p1) != L"M") continue;
+        const size_t p2 = line.find(L'|', p1 + 1);
+        const std::wstring name = line.substr(p1 + 1, p2 == std::wstring::npos ? std::wstring::npos : p2 - p1 - 1);
+        const std::wstring date = p2 == std::wstring::npos ? std::wstring() : line.substr(p2 + 1);
+        if (name.empty() || name.size() > kMaxSupplierSpeciesLength || date.size() > 10) continue;
+        if (date.find(L'|') != std::wstring::npos) continue;
+        MixedLotAdd(out, name, date);
     }
 }

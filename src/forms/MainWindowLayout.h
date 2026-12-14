@@ -22,5 +22,7 @@ void PaintLogInit(HWND mainWnd);
 // Labels (STATIC controls) on the main window return it from WM_CTLCOLORSTATIC so they have no grey bar behind them.
 // Returns nullptr until the tab has painted once; the caller then keeps the default look.
 HBRUSH TabPageBrush();
+HBRUSH TabPageBrushFor(HWND tab);    // v0.25.41: same, for any tab control (the Settings window)
+void ForgetTabPageBrush(HWND tab);
 void RepaintLabels(); // v0.25.32: invalidate every label so it redraws with the current page colour
 void PaintLogNote(const wchar_t* text);

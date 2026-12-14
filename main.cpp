@@ -76,6 +76,7 @@
 #include "src/data/Storage.h"
 #include "src/data/AutosaveShared.h" // v0.18.0: who owns autosave.fbd when both apps are open
 #include "src/data/Backups.h"
+#include "src/data/CentralCopy.h" // v0.25.45: copy finalized days to the central folder on the Linux Dell
 #include "src/services/CsvExport.h"
 #include "src/services/Email.h"
 #include "src/services/GmailDraft.h"
@@ -185,7 +186,7 @@ void UpdateTitle() {
         SendMessageW(hStatusBar, SB_SETTEXT, 0, (LPARAM)verText.c_str());
         std::wstring fileText = g_finalizedDate.empty()
             ? (L"File: " + name)
-            : (L"FINALIZED (" + g_finalizedDate + L") - File: " + name);
+            : (L"FINALISED (" + g_finalizedDate + L") - File: " + name);
         SendMessageW(hStatusBar, SB_SETTEXT, 1, (LPARAM)fileText.c_str());
     }
 }
@@ -509,6 +510,10 @@ void MaybeBackupOnTimer() {
 
 void RefreshAll(bool doAutosave) {
     PaintLogNote(L"RefreshAll begin");
+    // v0.25.39: a sheet saved before a name was flagged can still carry the unusual-price mark on its mixed lot rows.
+    for (Entry& e : g_entries) {
+        if (e.priceFlagged && MixedLotHas(g_mixedLots, e.product)) e.priceFlagged = false;
+    }
     RefreshEntriesList();
     RefreshCombos();
     RecalcTotals();
@@ -1092,7 +1097,7 @@ void UndoDelete() {
 // No undo buffer: doing it again with the old date puts it back. Blocked on a finalized day like every edit.
 void ChangeDateOfAllEntries() {
     if (!g_finalizedDate.empty()) {
-        MessageBoxW(g_hMainWnd, L"This day is finalized - un-finalize it first.", L"Change Date", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(g_hMainWnd, L"This day is finalised - un-finalise it first.", L"Change Date", MB_OK | MB_ICONINFORMATION);
         return;
     }
     if (g_entries.empty()) {
@@ -1405,6 +1410,24 @@ static int PickFileInFolderModern(HWND owner, const std::wstring& folder, std::w
 // g_currentFile to the backup's path - a restored backup should be
 // reviewed and explicitly Saved/Saved As by the user, not silently treated
 // as "the" named file and overwritten by the next autosave/backup cycle.
+// v0.25.45: File > Copy Finalized Days to Central Folder - catches up every finalized day on this PC that the central folder
+// (the Linux Dell) is missing, e.g. after it was switched off at Finalize. Never replaces a different record.
+void DoCopyFinalizedToCentral() {
+    const central_copy::CatchUpSummary s = central_copy::CatchUp(g_settings.centralDir, HistoryDir(), GetSharedDataDir());
+    const std::wstring msg = central_copy::CatchUpMessage(s);
+    const bool problem = s.off || s.unreachable || !s.conflicts.empty() || s.failed > 0;
+    MessageBoxW(g_hMainWnd, msg.c_str(), L"Central Folder", MB_OK | (problem ? MB_ICONWARNING : MB_ICONINFORMATION));
+}
+
+// v0.25.49: File > Sync Name Lists with Central Folder - the same sync that runs at start-up, when Manage Names opens and after
+// every save, but on demand and with a plain-words result (including "could not be reached").
+void DoSyncNameLists() {
+    std::wstring msg;
+    SyncSharedNameLists(true, &msg);
+    const bool problem = g_settings.centralDir.empty() || msg.find(L"could not") != std::wstring::npos;
+    MessageBoxW(g_hMainWnd, msg.c_str(), L"Name Lists", MB_OK | (problem ? MB_ICONWARNING : MB_ICONINFORMATION));
+}
+
 void DoRestoreFromBackup() {
     std::wstring dir = BackupDir();
     DWORD attrs = GetFileAttributesW(dir.c_str());
@@ -1583,16 +1606,16 @@ void ApplyFinalizedLockState() {
         if (h) EnableWindow(h, enable);
     }
     if (hBtnFinalize) {
-        SetWindowTextW(hBtnFinalize, locked ? L"Un-finalize Day" : L"Finalize Day");
+        SetWindowTextW(hBtnFinalize, locked ? L"Un-finalise Day" : L"Finalise Day");
         EnableWindow(hBtnFinalize, TRUE); // always enabled - it's the one control that flips the lock
     }
     UpdateTitle(); // status bar reflects the FINALIZED state - see UpdateTitle
 }
 
 void DoUnfinalizeDay() {
-    std::wstring msg = L"This day was finalized on " + g_finalizedDate +
+    std::wstring msg = L"This day was finalised on " + g_finalizedDate +
         L" - reopen it for editing?";
-    int r = MessageBoxW(g_hMainWnd, msg.c_str(), L"Un-finalize Day", MB_YESNO | MB_ICONQUESTION);
+    int r = MessageBoxW(g_hMainWnd, msg.c_str(), L"Un-finalise Day", MB_YESNO | MB_ICONQUESTION);
     if (r != IDYES) return;
 
     // Snapshot the locked-in state before touching anything, same as every
@@ -1605,7 +1628,7 @@ void DoUnfinalizeDay() {
     if (!g_currentFile.empty()) {
         std::wstring err;
         if (!SaveToFile(g_currentFile, &err))
-            MessageBoxW(g_hMainWnd, (L"Un-finalized, but could not re-save the file: " + err).c_str(),
+            MessageBoxW(g_hMainWnd, (L"Un-finalised, but could not re-save the file: " + err).c_str(),
                         L"Error", MB_OK | MB_ICONERROR);
     }
     UpdateTitle();
@@ -1694,12 +1717,29 @@ LRESULT CALLBACK FinalizeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         MoveWindow(GetDlgItem(hwnd, ID_FIN_CANCEL), rc.right - S(90), S(80), S(80), S(28), TRUE);
         return 0;
     }
+    case DM_GETDEFID: // v0.25.46: Enter clicks OK (see the message loop in wWinMain)
+        return MAKELONG(ID_FIN_OK, DC_HASDEFID);
     case WM_COMMAND: {
         int id = LOWORD(wParam);
         if (id == ID_FIN_OK) {
             SYSTEMTIME st{};
             DateTime_GetSystemtime(g_hFinalizeDtp, &st);
             std::wstring date = FormatDateISO(st);
+
+            // v0.25.44: Sales History uses each entry's own date, so warn when entries are dated something other than this
+            // Finalize date (typically the Date box was left on the wrong day). A warning only: balances never depend on it.
+            {
+                const EntryDateCheck dc = CheckEntryDatesAgainst(g_entries, date);
+                if (dc.mismatch()) {
+                    auto shownDate = [](const std::wstring& iso) {
+                        SimpleDate d{};
+                        return ParseISODate(iso, d) ? FormatDateStyle(d, 0) : iso;
+                    };
+                    std::wstring warn = BuildEntryDateWarning(dc, shownDate(date), shownDate) + L"\n\nFinalise anyway?";
+                    if (MessageBoxW(hwnd, warn.c_str(), L"Entry Dates", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+                        return 0;
+                }
+            }
 
             std::wstring dir = HistoryDir();
             CreateDirectoryW(dir.c_str(), nullptr);
@@ -1708,7 +1748,7 @@ LRESULT CALLBACK FinalizeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (attrs != INVALID_FILE_ATTRIBUTES) {
                 std::wstring warnMsg = L"A history record for " + date +
                     L" already exists (history\\" + date + L".fbd). Overwrite it with today's data?";
-                if (MessageBoxW(hwnd, warnMsg.c_str(), L"Already Finalized", MB_YESNO | MB_ICONWARNING) != IDYES)
+                if (MessageBoxW(hwnd, warnMsg.c_str(), L"Already Finalised", MB_YESNO | MB_ICONWARNING) != IDYES)
                     return 0;
             }
 
@@ -1737,9 +1777,15 @@ LRESULT CALLBACK FinalizeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 
             DestroyWindow(hwnd);
 
-            bool namedFileSynced = (outcome.kind == FinalizeResultKind::FinalizedClean);
-            std::wstring successMsg = outcome.message + L" Start a new entry sheet now?";
-            int r = MessageBoxW(g_hMainWnd, successMsg.c_str(), L"Day Finalized",
+            // v0.25.45: the day is saved on this PC; now a best-effort copy to the central folder (never replaces a different record).
+            const central_copy::DayResult central = central_copy::CopyDay(g_settings.centralDir, HistoryDir() + L"\\" + date + L".fbd", date, GetSharedDataDir());
+            const std::wstring centralNote = central_copy::FinalizeNote(central, date);
+            const bool centralProblem = central.kind == central_copy::Kind::Conflict || central.kind == central_copy::Kind::Unreachable ||
+                                        central.kind == central_copy::Kind::Failed;
+
+            bool namedFileSynced = (outcome.kind == FinalizeResultKind::FinalizedClean) && !centralProblem;
+            std::wstring successMsg = outcome.message + (centralNote.empty() ? L"" : (L"\n\n" + centralNote)) + L"\n\nStart a new entry sheet now?";
+            int r = MessageBoxW(g_hMainWnd, successMsg.c_str(), L"Day Finalised",
                 namedFileSynced ? (MB_YESNO | MB_ICONQUESTION) : (MB_YESNO | MB_ICONWARNING));
             if (r == IDYES) {
                 // Same clear-to-blank as DoFileNew() - and, like DoFileNew(),
@@ -1768,7 +1814,7 @@ LRESULT CALLBACK FinalizeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             }
             return 0;
         }
-        if (id == ID_FIN_CANCEL) { DestroyWindow(hwnd); return 0; }
+        if (id == ID_FIN_CANCEL || id == IDCANCEL) { DestroyWindow(hwnd); return 0; } // v0.25.47: Esc (IsDialogMessage sends IDCANCEL)
         break;
     }
     case WM_CLOSE:
@@ -1810,7 +1856,7 @@ void OpenFinalizeDatePrompt() {
     int y = mrc.top + ((mrc.bottom - mrc.top) - h) / 2;
     FitPopupToWorkArea(g_hMainWnd, x, y, w, h); // v0.10.7: never taller/wider than the screen
 
-    g_hFinalizeWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"FinalizeDayWindow", L"Finalize Day",
+    g_hFinalizeWnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"FinalizeDayWindow", L"Finalise Day",
                                       WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, w, h,
                                       g_hMainWnd, nullptr, GetModuleHandleW(nullptr), nullptr);
     EnableWindow(g_hMainWnd, FALSE);
@@ -1823,7 +1869,7 @@ void DoFinalizeDay() {
     if (!g_reconciliationValid) {
         MessageBoxW(g_hMainWnd,
             L"Debtor or Cash contains an entry that can't be understood as a number or sum - "
-            L"a day can't be finalized until both fields contain a valid figure. Fix the entry "
+            L"a day can't be finalised until both fields contain a valid figure. Fix the entry "
             L"on Tab 1 (Reconciliation) first.",
             L"Invalid Entry", MB_OK | MB_ICONWARNING);
         return;
@@ -1831,7 +1877,7 @@ void DoFinalizeDay() {
     if (!g_diffOk) {
         MessageBoxW(g_hMainWnd,
             L"Debtor + Cash doesn't balance against the entered total yet - a day can't be "
-            L"finalized until it balances exactly. Fix the difference on Tab 1 (Book "
+            L"finalised until it balances exactly. Fix the difference on Tab 1 (Book "
             L"Reconciliation) first.",
             L"Not Balanced", MB_OK | MB_ICONWARNING);
         return;
@@ -1901,9 +1947,9 @@ void DoAbout() {
         L"An unusually high or low price gets a warning marker and red tint in the list automatically "
         L"(no popup while entering) - double-click a flagged row to review it, or right-click it to "
         L"clear the flag without reviewing.\n\n"
-        L"Once a day's Debtor + Cash balances exactly, use 'Finalize Day' (Data Entry tab) to lock it "
+        L"Once a day's Debtor + Cash balances exactly, use 'Finalise Day' (Data Entry tab) to lock it "
         L"in - this writes a permanent copy to a 'history' folder next to the .exe and disables "
-        L"further edits until you use 'Un-finalize Day' to reopen it.\n\n"
+        L"further edits until you use 'Un-finalise Day' to reopen it.\n\n"
         L"If the same supplier or species ended up spelled two different ways, use "
         L"Tools > Manage Supplier / Species Names... to merge them into one. That same window is "
         L"also where you set each supplier's email address (select the supplier, no Species mode).\n\n"
@@ -2258,7 +2304,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             for (HWND hb : { hLblBook, hLblEntered, hLblDiff, hLblStatus })
                 if (hb) SendMessageW(hb, WM_SETFONT, (WPARAM)g_boldFont, TRUE);
         }
-        hBtnFinalize = MakeControl(L"BUTTON", L"Finalize Day", WS_VISIBLE | WS_TABSTOP, ID_BTN_FINALIZE, hwnd);
+        hBtnFinalize = MakeControl(L"BUTTON", L"Finalise Day", WS_VISIBLE | WS_TABSTOP, ID_BTN_FINALIZE, hwnd);
 
         // Tab 2
         hLblOvBook = MakeControl(L"STATIC", L"Book Total: $0.00", WS_VISIBLE, 0, hwnd);
@@ -2404,6 +2450,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         // already sized from these via CreateWindowExW in wWinMain).
         LoadRecentFiles();
         RebuildRecentMenu();
+        // v0.25.49: when the other PC changed the name lists, take them before loading (and tell the user if both PCs had changes).
+        g_nameSyncNotify = [hwnd](const std::wstring& note) {
+            RefreshCombos();
+            if (!note.empty()) MessageBoxW(hwnd, note.c_str(), L"Name Lists", MB_OK | MB_ICONINFORMATION);
+        };
+        SyncSharedNameLists(false);
+        LoadMixedLots(); // v0.25.36: mixedlots.txt (mixed lot names, kept out of names.txt)
+        g_isOutlierExempt = [](const std::wstring& n) { return MixedLotHas(g_mixedLots, n); }; // v0.25.39: no unusual-price check for mixed lots
         LoadNameMaster(); // v0.13.0: master lists (names.txt); v0.15.0: also holds supplier emails (migrates emails.txt)
         LoadSupplierEmails();
         if (g_hEditMenu) EnableMenuItem(g_hEditMenu, ID_EDIT_UNDO_DELETE, MF_BYCOMMAND | MF_GRAYED);
@@ -2834,6 +2888,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case ID_FILE_SAVE: DoFileSave(); return 0;
         case ID_FILE_SAVEAS: DoFileSaveAs(); return 0;
         case ID_FILE_RESTORE_BACKUP: DoRestoreFromBackup(); return 0;
+        case ID_FILE_COPY_CENTRAL: DoCopyFinalizedToCentral(); return 0;
+        case ID_FILE_SYNC_NAMES: DoSyncNameLists(); return 0;
         case ID_ENTRY_CLEAR_FLAG: ClearSelectedEntryFlag(); return 0;
         case ID_FILE_EXPORT_CSV: DoExportCsv(); return 0;
         case ID_FILE_PRINT:
@@ -2942,6 +2998,8 @@ HWND CreateFishBalanceMainWindow(HINSTANCE hInstance, int nCmdShow) {
     AppendMenuW(hFileMenu, MF_STRING, ID_FILE_SAVE, L"&Save");
     AppendMenuW(hFileMenu, MF_STRING, ID_FILE_SAVEAS, L"Save &As...");
     AppendMenuW(hFileMenu, MF_STRING, ID_FILE_RESTORE_BACKUP, L"Restore from &Backup...");
+    AppendMenuW(hFileMenu, MF_STRING, ID_FILE_COPY_CENTRAL, L"Copy Finalised &Days to Central Folder");
+    AppendMenuW(hFileMenu, MF_STRING, ID_FILE_SYNC_NAMES, L"Sync &Name Lists with Central Folder");
     g_hRecentMenu = CreatePopupMenu();
     AppendMenuW(g_hRecentMenu, MF_STRING | MF_GRAYED, 0, L"(none yet)");
     AppendMenuW(hFileMenu, MF_POPUP, (UINT_PTR)g_hRecentMenu, L"Recent Files");
@@ -3048,6 +3106,22 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
             const HWND focus = GetFocus();
             if (focus && (focus == hEditFilter || focus == hEditSumFilter[0] || focus == hEditSumFilter[1] || focus == hEditSumFilter[2])) {
                 SetWindowTextW(focus, L"");
+                continue;
+            }
+        }
+
+        // v0.25.46: the Settings and Finalize Day windows are separate windows, so IsDialogMessage on the main window never
+        // sees their keys. Give the one that is open (they disable the main window, so at most one is) its own dialog keys:
+        // Enter clicks its default OK button, Tab moves between its fields.
+        {
+            HWND popup = nullptr;
+            if (g_hFinalizeWnd && IsWindow(g_hFinalizeWnd)) popup = g_hFinalizeWnd;
+            else if (SettingsWindowHandle() && IsWindow(SettingsWindowHandle())) popup = SettingsWindowHandle();
+            if (popup && (msg.hwnd == popup || IsChild(popup, msg.hwnd))) {
+                if (!IsDialogMessageW(popup, &msg)) {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
                 continue;
             }
         }
@@ -3306,7 +3380,7 @@ TEST_CASE("a target left null is skipped, not a crash") {
 
 TEST_SUITE("Windows integration - headless end-to-end smoke test (Phase 1 item 6)") {
 
-TEST_CASE("add, edit, delete, reconcile, save, reload and finalize via callable commands only") {
+TEST_CASE("add, edit, delete, reconcile, save, reload and finalise via callable commands only") {
     TempTestDir tempDir;
     // The single lever that keeps every file this app touches during this
     // test inside tempDir.path instead of this machine's real application
@@ -3326,6 +3400,9 @@ TEST_CASE("add, edit, delete, reconcile, save, reload and finalize via callable 
     // isolated first run, not a leftover from some other test or from this
     // developer's own machine.
     REQUIRE(g_entries.empty());
+
+    // v0.25.42: new names ask a question now; answer it headlessly (Yes = add to the list, No = add as new on a near match).
+    g_nameQuestionHook = [](const std::wstring& title) -> int { return title == L"New Species?" ? IDYES : IDNO; };
 
     // --- Add an entry through the same form fields and command the real
     // "Add Entry" button drives (CommitEntryForm) - no dialogs on this path. ---
@@ -3430,6 +3507,7 @@ TEST_CASE("add, edit, delete, reconcile, save, reload and finalize via callable 
 
     DestroyWindow(hwnd);
     g_hMainWnd = nullptr;
+    g_nameQuestionHook = nullptr;
     SetExeDirOverrideForTests(L""); // leave no override active for whatever test runs next
 }
 

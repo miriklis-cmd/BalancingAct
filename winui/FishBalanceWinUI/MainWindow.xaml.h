@@ -40,6 +40,11 @@ namespace winrt::FishBalanceWinUI::implementation
         void Delete_Click(Windows::Foundation::IInspectable const& sender,
                           Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void RestoreBackup_Click(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void CopyFinalizedToCentral_Click(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& e); // v0.25.45 (Forms/CentralFolder.cpp)
+        std::wstring CopyDayToCentral(const std::wstring& localFile, const std::wstring& isoDate, bool& problem);                          // v0.25.45
+        void SyncSharedLists(bool manual, std::wstring* manualMessage = nullptr, bool atStartup = false);                                  // v0.25.49 (Forms/SharedLists.cpp)
+        void ReloadListsFromDisk();                                                                                                        // v0.25.49
+        void SyncNameLists_Click(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& e);        // v0.25.49
         void SnapshotBeforeReplace();                // safety copy of the current sheet into backups\ before a restore replaces it
         void UndoDelete_Click(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void About_Click(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& e);
@@ -128,6 +133,15 @@ namespace winrt::FishBalanceWinUI::implementation
         winrt::fire_and_forget ShowManageNames();
         void LoadNameMaster();
         bool SaveNameMaster();
+        void LoadMixedLots();   // v0.25.43: mixedlots.txt, the species names that are mixed lots (same file/format as Win32)
+        bool SaveMixedLots();
+        // v0.25.43: all defined in Forms/MixedLots.cpp
+        winrt::Windows::Foundation::IAsyncOperation<int> AskNewSpecies(std::wstring name); // 0 = cancel, 1 = species list, 2 = mixed lot
+        bool AcceptMixedLotName(Microsoft::UI::Xaml::Controls::ComboBox const& box, const std::wstring& typed);
+        void FlagPendingMixedLot(const std::wstring& species, const std::wstring& dateIso);
+        void ClearMixedLotPriceFlags();
+        // v0.25.44: defined in Forms/FinalizeChecks.cpp
+        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmEntryDates(std::wstring finalizeIso);
         void EnsureNamesSeeded();
         void ScheduleNameRestore(Microsoft::UI::Xaml::Controls::ComboBox const& combo, bool isSupplier);
         void RecordEntryNames(const std::wstring& supplier, const std::wstring& species);
@@ -154,6 +168,8 @@ namespace winrt::FishBalanceWinUI::implementation
         std::wstring m_currentBook;     // book new entries go into (empty = none)
         wchar_t m_currentBookType = 0;  // L'D', L'C' or 0
         NameMasterData m_names;         // names.txt: master lists, aliases, dates
+        MixedLotData m_mixed;           // v0.25.43: mixedlots.txt - species names kept OUT of names.txt (no autocomplete, no price check)
+        std::wstring m_pendingMixedLot; // v0.25.43: set when Add Entry's question was answered "mixed lot"; RecordEntryNames flags it
         int m_nameGen = 0;              // bumped whenever the entry form is added/cleared; stale name-restore timers check it
         bool m_resolving = false;       // the "did you mean...?" check before an add is in progress
         std::map<std::wstring, std::wstring> m_supplierEmails; // supplier -> address, from emails.txt beside the exe

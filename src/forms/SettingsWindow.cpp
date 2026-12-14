@@ -3,6 +3,7 @@
 #include "SettingsWindow.h"
 #include "ControlIds.h"
 #include "MainWindowApi.h"
+#include "MainWindowLayout.h" // TabPageBrushFor / ForgetTabPageBrush (v0.25.41)
 #include "PopupPlacement.h"
 #include "UiState.h"
 #include "../PlatformWin.h"
@@ -17,9 +18,13 @@
 namespace {
 
 HWND g_hSettingsWnd = nullptr;
+const UINT_PTR kPageColourTimer = 41; // v0.25.41
+int g_pageColourTries = 0;
+int g_pageStableTicks = 0;     // v0.25.46: ticks in a row with an unchanged page colour
+HBRUSH g_lastPageBrush = nullptr;
 HWND g_hSetTab = nullptr;
 std::vector<HWND> g_pages[4]; // controls on each tab page
-HWND g_hSubject, g_hIntro, g_hSignoff, g_hSignature, g_hGmailAccount, g_hBackupMin, g_hBackupKeep, g_hHolders;
+HWND g_hSubject, g_hIntro, g_hSignoff, g_hSignature, g_hGmailAccount, g_hBackupMin, g_hBackupKeep, g_hHolders, g_hCentral;
 HWND g_hPrinter, g_hOrient, g_hPaper;
 std::vector<std::wstring> g_printerNames; // index i in the printer combo = i-1 here (item 0 is "Windows default printer")
 
@@ -116,6 +121,7 @@ bool ApplyAndSave(HWND hwnd) {
     g_settings.backupMinutes = minutes;
     g_settings.backupKeep = keep;
     g_settings.holderSuppliers = CleanHolderSuppliersText(GetText(g_hHolders)); // v0.25.16
+    g_settings.centralDir = TrimW(GetText(g_hCentral)); // v0.25.45
 
     const bool textChanged = (ClampTextPercent(g_settings.textPercent) != oldText);
     const bool sensChanged = (sens != g_settings.outlierSensitivity);
@@ -197,7 +203,7 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                           L"re-checks every entry on the current sheet straight away.", WS_VISIBLE | WS_GROUP, 0, hwnd, 36, 272, 490, 44);
         // v0.25.16: suppliers whose entries are reviewed at Finalize (they carry both real sales and handling fees).
         Add(1, L"STATIC", L"Handling fees (sales history)", WS_VISIBLE, 0, hwnd, 24, 330, 510, 20);
-        Add(1, L"STATIC", L"Suppliers to review at Finalize (separate names with ;):", WS_VISIBLE, 0, hwnd, 36, 356, 490, 20);
+        Add(1, L"STATIC", L"Suppliers to review at Finalise (separate names with ;):", WS_VISIBLE, 0, hwnd, 36, 356, 490, 20);
         g_hHolders = Add(1, L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, ID_SET_HOLDERS, hwnd, 36, 380, 490, 24);
         SendMessageW(g_hHolders, EM_LIMITTEXT, 600, 0);
 
@@ -240,6 +246,11 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         if (IsPortableMode()) ver += L"  (portable test copy)";
         Add(3, L"STATIC", ver.c_str(), WS_VISIBLE, 0, hwnd, 24, 160, 510, 20);
         Add(3, L"STATIC", L"These settings are saved in settings.txt in the data folder, together with the window position.", WS_VISIBLE, 0, hwnd, 24, 186, 510, 40);
+        // v0.25.45: the central folder on the Linux Dell. Finalize copies each finalized day there (never replacing a different record).
+        Add(3, L"STATIC", L"Central folder on the Linux Dell (leave blank to switch the central copy off):", WS_VISIBLE, 0, hwnd, 24, 240, 510, 20);
+        g_hCentral = Add(3, L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, ID_SET_CENTRAL, hwnd, 36, 264, 490, 24);
+        SendMessageW(g_hCentral, EM_LIMITTEXT, 260, 0);
+        Add(3, L"STATIC", L"For example \\\\192.168.0.5\\fbm  - finalised days are copied into its history folder after they are saved here, and the Supplier / Species lists are kept in step with the other PC through its shared folder.", WS_VISIBLE, 0, hwnd, 36, 294, 490, 52);
 
         MakeControl(L"BUTTON", L"OK", WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_DEFPUSHBUTTON, ID_SET_OK, hwnd);
         MakeControl(L"BUTTON", L"Cancel", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, ID_SET_CANCEL, hwnd);
@@ -259,6 +270,7 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         SetWindowTextW(g_hBackupMin, std::to_wstring(ClampBackupMinutes(g_settings.backupMinutes)).c_str());
         SetWindowTextW(g_hBackupKeep, std::to_wstring(ClampBackupKeep(g_settings.backupKeep)).c_str());
         SetWindowTextW(g_hHolders, g_settings.holderSuppliers.c_str());
+        SetWindowTextW(g_hCentral, g_settings.centralDir.c_str());
         const int s = ClampOutlierSensitivity(g_settings.outlierSensitivity);
         CheckRadioButton(hwnd, ID_SET_SENS_RELAXED, ID_SET_SENS_STRICT,
             s == 0 ? ID_SET_SENS_RELAXED : (s == 2 ? ID_SET_SENS_STRICT : ID_SET_SENS_NORMAL));
@@ -274,7 +286,51 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         SendMessageW(g_hPaper, CB_SETCURSEL, ClampPrintPaper(g_settings.printPaper), 0);
         SendMessageW(g_hOrient, CB_SETCURSEL, ClampPrintOrientation(g_settings.printOrientation), 0);
         ShowPage(0);
+        // v0.25.41: labels and radio buttons take the tab page colour (no grey bars). The page colour can only be read once the tab
+        // has painted, which is after this point, so look again shortly and repaint everything once it is known.
+        g_pageColourTries = 0;
+        g_pageStableTicks = 0;
+        g_lastPageBrush = nullptr;
+        SetTimer(hwnd, kPageColourTimer, 80, nullptr);
         return 0;
+    }
+    case WM_CTLCOLORSTATIC: {
+        HBRUSH page = TabPageBrushFor(g_hSetTab);
+        if (page) {
+            SetBkMode((HDC)wParam, TRANSPARENT);
+            return (LRESULT)page;
+        }
+        break;
+    }
+    // v0.25.46: Enter clicks OK (IsDialogMessage in the main message loop asks the window which button is the default).
+    case DM_GETDEFID:
+        return MAKELONG(ID_SET_OK, DC_HASDEFID);
+    case WM_ERASEBKGND: {
+        HBRUSH page = TabPageBrushFor(g_hSetTab);
+        if (page) {
+            RECT rc;
+            GetClientRect(hwnd, &rc);
+            FillRect((HDC)wParam, &rc, page); // radio buttons and check boxes also draw their background through this
+            return 1;
+        }
+        break;
+    }
+    case WM_TIMER: {
+        if (wParam == kPageColourTimer) {
+            // v0.25.46: do not stop at the first colour found; keep looking until it has stayed the same for about half a second
+            // (a wrong first reading used to stay on screen), and repaint every time it changes.
+            HBRUSH page = TabPageBrushFor(g_hSetTab);
+            if (page != g_lastPageBrush) {
+                g_lastPageBrush = page;
+                g_pageStableTicks = 0;
+                RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+            } else {
+                ++g_pageStableTicks;
+            }
+            if ((page && g_pageStableTicks >= 8) || ++g_pageColourTries >= 40) KillTimer(hwnd, kPageColourTimer);
+            return 0;
+        }
+        break;
     }
     case WM_NOTIFY: {
         NMHDR* nm = (NMHDR*)lParam;
@@ -284,7 +340,7 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
     case WM_COMMAND: {
         const int id = LOWORD(wParam);
         if (id == ID_SET_OK) { if (ApplyAndSave(hwnd)) DestroyWindow(hwnd); return 0; }
-        if (id == ID_SET_CANCEL) { DestroyWindow(hwnd); return 0; }
+        if (id == ID_SET_CANCEL || id == IDCANCEL) { DestroyWindow(hwnd); return 0; } // v0.25.47: Esc (IsDialogMessage sends IDCANCEL)
         if (id == ID_SET_OPEN_DATA) {
             ShellExecuteW(nullptr, L"open", GetSharedDataDir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             return 0;
@@ -305,6 +361,8 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         DestroyWindow(hwnd);
         return 0;
     case WM_DESTROY:
+        KillTimer(hwnd, kPageColourTimer);
+        ForgetTabPageBrush(g_hSetTab);
         if (g_hMainWnd) EnableWindow(g_hMainWnd, TRUE);
         g_hSettingsWnd = nullptr;
         if (g_hMainWnd) SetForegroundWindow(g_hMainWnd);
@@ -350,3 +408,6 @@ void OpenSettingsWindow() {
     ShowWindow(g_hSettingsWnd, SW_SHOW);
     UpdateWindow(g_hSettingsWnd);
 }
+
+// v0.25.46: the main message loop gives the Settings window dialog keys (Enter = OK, Tab = next field).
+HWND SettingsWindowHandle() { return g_hSettingsWnd; }

@@ -37,6 +37,8 @@
 
 #include "../../src/core/FishBalanceCore.h"
 #include "../../src/data/FishBalanceWin32IO.h"
+#include "../../src/data/CentralCopy.h"
+#include "../../src/data/NameSync.h"
 
 namespace {
 
@@ -244,6 +246,234 @@ TEST_CASE("a valid file with entries round-trips through the real file system") 
     CHECK(r.parsed.entries[0].product == L"Salmon");
     CHECK(r.parsed.debtor == L"100");
     CHECK(r.parsed.cash == L"50");
+}
+
+} // TEST_SUITE
+
+// ---------------------------------------------------------------------------
+// v0.25.45: copying finalized days to the central folder (src/data/CentralCopy.h), against real folders.
+// "central" stands in for \\192.168.0.5\fbm; "local" is this PC's history folder; "data" holds central_sent.txt.
+// ---------------------------------------------------------------------------
+namespace {
+struct CentralFixture {
+    TempDir central, local, data;
+    std::wstring centralHistory() const { return central.path + L"\\history"; }
+    CentralFixture() {}
+    ~CentralFixture() {
+        {
+            const std::wstring keep = centralHistory() + L"\\replaced";
+            WIN32_FIND_DATAW kd;
+            HANDLE kh = FindFirstFileW((keep + L"\\*").c_str(), &kd);
+            if (kh != INVALID_HANDLE_VALUE) {
+                do {
+                    std::wstring n = kd.cFileName;
+                    if (n != L"." && n != L"..") DeleteFileW((keep + L"\\" + n).c_str());
+                } while (FindNextFileW(kh, &kd));
+                FindClose(kh);
+            }
+            RemoveDirectoryW(keep.c_str());
+        }
+        std::wstring pattern = centralHistory() + L"\\*";
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW(pattern.c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                std::wstring n = fd.cFileName;
+                if (n != L"." && n != L"..") DeleteFileW((centralHistory() + L"\\" + n).c_str());
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+        }
+        RemoveDirectoryW(centralHistory().c_str());
+    }
+    std::wstring localFile(const wchar_t* day) const { return local.path + L"\\" + day + L".fbd"; }
+    std::wstring centralFile(const wchar_t* day) const { return centralHistory() + L"\\" + day + L".fbd"; }
+    std::string readCentral(const wchar_t* day) const { std::string s; ReadAllBytes(centralFile(day), s); return s; }
+};
+}
+
+TEST_SUITE("Windows integration - central copy v0.25.45") {
+
+TEST_CASE("a finalized day is copied, then recognised as already there, then a correction replaces it") {
+    CentralFixture f;
+    WriteRawFile(f.localFile(L"2026-12-06"), "record one");
+    auto r = central_copy::CopyDay(f.central.path, f.localFile(L"2026-12-06"), L"2026-12-06", f.data.path);
+    CHECK(r.kind == central_copy::Kind::Copied);
+    CHECK(f.readCentral(L"2026-12-06") == "record one");
+
+    r = central_copy::CopyDay(f.central.path, f.localFile(L"2026-12-06"), L"2026-12-06", f.data.path);
+    CHECK(r.kind == central_copy::Kind::AlreadyThere);
+
+    WriteRawFile(f.localFile(L"2026-12-06"), "record one, corrected"); // Un-finalize, fix, Finalize again on the same PC
+    r = central_copy::CopyDay(f.central.path, f.localFile(L"2026-12-06"), L"2026-12-06", f.data.path);
+    CHECK(r.kind == central_copy::Kind::Replaced);
+    CHECK(f.readCentral(L"2026-12-06") == "record one, corrected");
+
+    // The safety net: the record that was replaced is kept, so a correction made on the wrong date can be put back.
+    int kept = 0;
+    std::string keptBytes;
+    WIN32_FIND_DATAW kd;
+    HANDLE kh = FindFirstFileW((f.centralHistory() + L"\\replaced\\2026-12-06_*.fbd").c_str(), &kd);
+    if (kh != INVALID_HANDLE_VALUE) {
+        do {
+            ++kept;
+            ReadAllBytes(f.centralHistory() + L"\\replaced\\" + kd.cFileName, keptBytes);
+        } while (FindNextFileW(kh, &kd));
+        FindClose(kh);
+    }
+    CHECK(kept == 1);
+    CHECK(keptBytes == "record one");
+}
+
+TEST_CASE("a different record for the same day from another PC is never replaced") {
+    CentralFixture f;
+    CreateDirectoryW(f.centralHistory().c_str(), nullptr);
+    WriteRawFile(f.centralFile(L"2026-12-07"), "the other PC's record");
+    WriteRawFile(f.localFile(L"2026-12-07"), "this PC's record");
+    const auto r = central_copy::CopyDay(f.central.path, f.localFile(L"2026-12-07"), L"2026-12-07", f.data.path);
+    CHECK(r.kind == central_copy::Kind::Conflict);
+    CHECK(f.readCentral(L"2026-12-07") == "the other PC's record");
+    CHECK_FALSE(central_copy::FinalizeNote(r, L"7 Dec").empty());
+}
+
+TEST_CASE("a central record changed by hand after this PC sent it is also left alone") {
+    CentralFixture f;
+    WriteRawFile(f.localFile(L"2026-12-08"), "sent");
+    CHECK(central_copy::CopyDay(f.central.path, f.localFile(L"2026-12-08"), L"2026-12-08", f.data.path).kind == central_copy::Kind::Copied);
+    WriteRawFile(f.centralFile(L"2026-12-08"), "edited on the server");
+    WriteRawFile(f.localFile(L"2026-12-08"), "sent again, changed");
+    CHECK(central_copy::CopyDay(f.central.path, f.localFile(L"2026-12-08"), L"2026-12-08", f.data.path).kind == central_copy::Kind::Conflict);
+    CHECK(f.readCentral(L"2026-12-08") == "edited on the server");
+}
+
+TEST_CASE("off when no folder is set; unreachable when the folder is missing; the local file is never touched") {
+    CentralFixture f;
+    WriteRawFile(f.localFile(L"2026-12-09"), "local");
+    CHECK(central_copy::CopyDay(L"", f.localFile(L"2026-12-09"), L"2026-12-09", f.data.path).kind == central_copy::Kind::Off);
+    CHECK(central_copy::CopyDay(f.central.path + L"\\not_there", f.localFile(L"2026-12-09"), L"2026-12-09", f.data.path).kind == central_copy::Kind::Unreachable);
+    std::string back;
+    REQUIRE(ReadAllBytes(f.localFile(L"2026-12-09"), back) == ReadBytesError::Ok);
+    CHECK(back == "local");
+}
+
+TEST_CASE("catch-up copies the missing days, skips identical ones, leaves a different one alone, ignores other files") {
+    CentralFixture f;
+    CreateDirectoryW(f.centralHistory().c_str(), nullptr);
+    WriteRawFile(f.localFile(L"2026-12-01"), "a");
+    WriteRawFile(f.localFile(L"2026-12-02"), "b");
+    WriteRawFile(f.localFile(L"2026-12-03"), "c");
+    WriteRawFile(f.local.path + L"\\notes.fbd", "not a day");
+    WriteRawFile(f.centralFile(L"2026-12-02"), "b");          // already there, identical
+    WriteRawFile(f.centralFile(L"2026-12-03"), "different");  // someone else's
+    const auto s = central_copy::CatchUp(f.central.path, f.local.path, f.data.path);
+    CHECK(s.copied == 1);
+    CHECK(s.already == 1);
+    REQUIRE(s.conflicts.size() == 1);
+    CHECK(s.conflicts[0] == L"2026-12-03");
+    CHECK(f.readCentral(L"2026-12-01") == "a");
+    CHECK(f.readCentral(L"2026-12-03") == "different");
+    const auto again = central_copy::CatchUp(f.central.path, f.local.path, f.data.path);
+    CHECK(again.copied == 0);
+    CHECK(again.already == 2);
+}
+
+TEST_CASE("catch-up says so when the central folder cannot be reached") {
+    CentralFixture f;
+    WriteRawFile(f.localFile(L"2026-12-01"), "a");
+    const auto s = central_copy::CatchUp(f.central.path + L"\\not_there", f.local.path, f.data.path);
+    CHECK(s.unreachable);
+    CHECK(s.copied == 0);
+}
+
+} // TEST_SUITE
+
+// ---------------------------------------------------------------------------
+// v0.25.49: shared name lists (src/data/NameSync.h) against real folders.
+// "central" stands in for \\TAILSCALE IP\fbm; "data" is this PC's data folder (local names.txt + shared_sync.txt).
+// ---------------------------------------------------------------------------
+namespace {
+struct NameSyncFixture {
+    TempDir central, data;
+    std::wstring sharedDir() const { return central.path + L"\\shared"; }
+    std::wstring sharedFile() const { return sharedDir() + L"\\names.txt"; }
+    std::wstring localFile() const { return data.path + L"\\names.txt"; }
+    std::wstring localMixed() const { return data.path + L"\\mixedlots.txt"; }
+    ~NameSyncFixture() {
+        for (const wchar_t* n : { L"names.txt", L"mixedlots.txt" }) DeleteFileW((sharedDir() + L"\\" + n).c_str());
+        RemoveDirectoryW(sharedDir().c_str());
+    }
+    name_sync::FileResult sync() const {
+        return name_sync::SyncFile(central.path, L"names.txt", localFile(), data.path, name_sync::MergeNamesBytes);
+    }
+    std::string read(const std::wstring& p) const { std::string s; ReadAllBytes(p, s); return s; }
+};
+}
+
+TEST_SUITE("Windows integration - shared name lists v0.25.49") {
+
+TEST_CASE("first sync sends this PC's list up, a second one finds nothing to do") {
+    NameSyncFixture f;
+    WriteRawFile(f.localFile(), "S|Corbin|2026-01-01\nP|Snapper|2026-01-01\n");
+    CHECK(f.sync().outcome == name_sync::Outcome::Sent);
+    CHECK(f.read(f.sharedFile()) == f.read(f.localFile()));
+    CHECK(f.sync().outcome == name_sync::Outcome::InSync);
+}
+
+TEST_CASE("a new PC with no list takes the shared one") {
+    NameSyncFixture f;
+    CreateDirectoryW(f.sharedDir().c_str(), nullptr);
+    WriteRawFile(f.sharedFile(), "S|Corbin|2026-01-01\n");
+    const auto r = f.sync();
+    CHECK(r.outcome == name_sync::Outcome::Took);
+    CHECK(f.read(f.localFile()) == "S|Corbin|2026-01-01\n");
+}
+
+TEST_CASE("only the other PC changed: this PC takes the change, deletes included") {
+    NameSyncFixture f;
+    WriteRawFile(f.localFile(), "S|Corbin|2026-01-01\nS|Old Name|2026-01-02\n");
+    REQUIRE(f.sync().outcome == name_sync::Outcome::Sent);
+    WriteRawFile(f.sharedFile(), "S|Corbin|2026-01-01\n"); // the other PC deleted "Old Name"
+    CHECK(f.sync().outcome == name_sync::Outcome::Took);
+    CHECK(f.read(f.localFile()) == "S|Corbin|2026-01-01\n");
+}
+
+TEST_CASE("only this PC changed: the shared copy is updated") {
+    NameSyncFixture f;
+    WriteRawFile(f.localFile(), "S|Corbin|2026-01-01\n");
+    REQUIRE(f.sync().outcome == name_sync::Outcome::Sent);
+    WriteRawFile(f.localFile(), "S|Corbin|2026-01-01\nS|Yardley|2026-02-02\n");
+    CHECK(f.sync().outcome == name_sync::Outcome::Sent);
+    CHECK(f.read(f.sharedFile()) == f.read(f.localFile()));
+}
+
+TEST_CASE("both PCs changed: the lists are combined into both files") {
+    NameSyncFixture f;
+    WriteRawFile(f.localFile(), "S|Corbin|2026-01-01\n");
+    REQUIRE(f.sync().outcome == name_sync::Outcome::Sent);
+    WriteRawFile(f.localFile(), "S|Corbin|2026-01-01\nS|Added Here|2026-03-01\n");
+    WriteRawFile(f.sharedFile(), "S|Corbin|2026-01-01\nS|Added There|2026-03-02\n");
+    const auto r = f.sync();
+    CHECK(r.outcome == name_sync::Outcome::Merged);
+    const std::string merged = f.read(f.localFile());
+    CHECK(merged.find("Added Here") != std::string::npos);
+    CHECK(merged.find("Added There") != std::string::npos);
+    CHECK(merged == f.read(f.sharedFile()));
+    CHECK(f.sync().outcome == name_sync::Outcome::InSync);
+}
+
+TEST_CASE("off with no folder set; unreachable with a missing folder; this PC's list is never touched") {
+    NameSyncFixture f;
+    WriteRawFile(f.localFile(), "S|Corbin|2026-01-01\n");
+    CHECK(name_sync::SyncFile(L"", L"names.txt", f.localFile(), f.data.path, name_sync::MergeNamesBytes).outcome == name_sync::Outcome::Off);
+    CHECK(name_sync::SyncFile(f.central.path + L"\\nowhere", L"names.txt", f.localFile(), f.data.path, name_sync::MergeNamesBytes).outcome == name_sync::Outcome::Unreachable);
+    CHECK(f.read(f.localFile()) == "S|Corbin|2026-01-01\n");
+}
+
+TEST_CASE("mixed lots sync the same way") {
+    NameSyncFixture f;
+    WriteRawFile(f.localMixed(), "M|rock x|2026-12-01\n");
+    const auto r = name_sync::SyncFile(f.central.path, L"mixedlots.txt", f.localMixed(), f.data.path, name_sync::MergeMixedBytes);
+    CHECK(r.outcome == name_sync::Outcome::Sent);
+    CHECK(f.read(f.sharedDir() + L"\\mixedlots.txt") == "M|rock x|2026-12-01\n");
 }
 
 } // TEST_SUITE

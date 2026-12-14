@@ -197,6 +197,9 @@ EMAILMODE=mailto
 - `PRINTER` - (v0.23.0) printer name the Print dialog/preview start from; absent = the Windows default printer.
 - `PRINTORIENT` (0 printer default, 1 portrait, 2 landscape), `PRINTPAPER` (0 printer default, 1 A4, 2 A3) - (v0.23.0).
 - `HOLDERSUPPLIERS` (v0.25.16): suppliers whose priced entries are reviewed at Finalize for handling fees, separated by `;` (e.g. `Inlet Co`). A missing key means `Inlet Co`; the key present with an empty value means none.
+- `CENTRALDIR` (v0.25.45): the central folder on the Linux Dell, for example `\\192.168.0.5\fbm`; blank or missing = no central copy. Finalize copies the finalized day to `<CENTRALDIR>\history\<date>.fbd`.
+- `central_sent.txt` (v0.25.45, in the data folder, not a setting): one `YYYY-MM-DD|fingerprint` line per day this PC has copied to the central folder (a 16 digit hex FNV-1a 64 bit fingerprint of the file). A different record for the same day is only ever replaced when the central file matches this fingerprint.
+- `shared_sync.txt` (v0.25.49, in the data folder, not a setting): one `names.txt|fingerprint` and one `mixedlots.txt|fingerprint` line (16 digit hex FNV-1a 64 bit): the fingerprint of the shared file under `<CENTRALDIR>\shared\` as this PC last saw it. It decides whether the other PC, this PC, or both changed a list since the last sync.
 - `WUIX`, `WUIY`, `WUIW`, `WUIH` (the WinUI window's normal, un-maximised rectangle in screen pixels) and `WUIMAX` (1 if it was maximised) - written by the WinUI edition on close (v0.23.2). The Win32 app has its own position keys and ignores these. Missing, or a position no longer on any screen: WinUI starts maximised.
 - `DIRTY` — (v0.17.3) `1` if the app was closed with unsaved changes, `0` otherwise. Written on a clean exit only. At startup `1` makes the recovered sheet count as unsaved, so File > New / Open ask before discarding it.
 - `LASTFILE` — path of the last-open named file. Only ever written on a
@@ -232,6 +235,16 @@ AP|Barra|Barramundi               alias for a species
 
 An alias whose target is not in the list is dropped on load. Aliases are created by merge/rename in Manage Names and removed if that spelling is
 added to the list again on purpose. Since v0.15.0 a supplier's email address is the optional 4th field of its `S` line (an empty date is written `S|name||email`; a bad address is dropped but the name still loads). An older `emails.txt` is read ONCE on first run, its addresses are merged in (an address already in `names.txt` wins), and the file is renamed `emails.txt.migrated`.
+
+## `mixedlots.txt` - mixed lot species names (v0.25.37)
+
+Plain UTF-8, one record per line, `|` separated, in the same data folder as `names.txt`. Written atomically; created the first time a mixed lot is saved.
+
+```
+M|rock x|2026-12-07    mixed lot name, date flagged (may be empty)
+```
+
+Names here are kept OUT of `names.txt` (so they never fill the Species suggestions); the only exception is "Mixed", which may be in both. Names are matched by the same letters-and-digits key as names.txt. A line this app could not have written is skipped. The file is private and stays out of Git, like `names.txt`.
 
 ## Where the small text files live (v0.13.2)
 

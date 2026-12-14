@@ -7,6 +7,8 @@ enum {
     ID_FILE_EXPORT_CSV, ID_FILE_EMAIL_SUPPLIERS, ID_FILE_EXIT, ID_FILE_ABOUT, ID_EDIT_UNDO_DELETE, ID_EDIT_CHANGE_DATE,
     ID_TOOLS_MANAGE_NAMES, ID_FILE_RESTORE_BACKUP, ID_ENTRY_CLEAR_FLAG, ID_ENTRY_MARK_FEE, ID_ENTRY_MARK_SALE,
     ID_TOOLS_SETTINGS, // v0.22.0 Tools > Settings (replaced the v0.20/0.21 Email method menu items)
+    ID_FILE_COPY_CENTRAL, // v0.25.45 File > Copy Finalized Days to Central Folder
+    ID_FILE_SYNC_NAMES,   // v0.25.49 File > Sync Name Lists with Central Folder
     ID_TAB = 100,
     ID_CMB_SUPPLIER = 200, ID_CMB_PRODUCT, ID_EDIT_KGS, ID_EDIT_PRICE, ID_BTN_ADD, ID_BTN_DELETE,
     ID_BTN_EDIT, ID_BTN_CANCEL_EDIT, ID_EDIT_FILTER, ID_DTP_DATE, ID_EDIT_NOTES, ID_BTN_DUPLICATE,
@@ -21,6 +23,7 @@ enum {
     ID_MNG_RADIO_SUPPLIER = 400, ID_MNG_RADIO_SPECIES, ID_MNG_LIST, ID_MNG_NAME_EDIT, ID_MNG_RENAME, ID_MNG_CLOSE,
     ID_MNG_EMAIL_EDIT, ID_MNG_EMAIL_SAVE, ID_MNG_DUP_TICK, ID_MNG_MERGE, ID_MNG_LISTBTN, ID_MNG_UNDO, // v0.13.0
     ID_MNG_ALIAS_EDIT, ID_MNG_ALIAS_ADD, ID_MNG_ALIAS_REMOVE, // v0.14.0
+    ID_MNG_MIXED, // v0.25.36
     // Print Preview popup window controls
     ID_PREVIEW_PREV = 500, ID_PREVIEW_NEXT, ID_PREVIEW_PRINT, ID_PREVIEW_CLOSE,
     // Finalize Day date-prompt popup window controls
@@ -39,6 +42,7 @@ enum {
     ID_SET_DATE_LONG, ID_SET_DATE_SHORT, ID_SET_DATE_NUM,        // consecutive radio group
     ID_SET_LDATE_LONG, ID_SET_LDATE_SHORT, ID_SET_LDATE_NUM,     // v0.25.21: entries-list date style, consecutive radio group
     ID_SET_HOLDERS,                                              // v0.25.16 (holder suppliers edit box)
+    ID_SET_CENTRAL,                                              // v0.25.45 (central folder edit box)
     ID_FEE_LIST, ID_FEE_OK,                                      // v0.25.17 Handling fees review popup
     // v0.24.0 Email Suppliers notes dialog
     ID_NOTES_LIST = 1600, ID_NOTES_NOTSOLD, ID_NOTES_UP, ID_NOTES_DOWN, ID_NOTES_NEXT, ID_NOTES_SKIP, ID_NOTES_CREATE,
