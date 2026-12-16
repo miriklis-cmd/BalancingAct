@@ -80,9 +80,11 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
         return UniqueFont(CreateFontIndirectW(&lf));
     };
     // v0.11.1: denser layout (was 18/11/11pt on 22px rows, which needed ~2x the pages of the old Excel pivot print).
-    UniqueFont hFontTitle = makeFont(14, true);
-    UniqueFont hFontNormal = makeFont(9, false);
-    UniqueFont hFontBold = makeFont(9, true);
+    // v0.25.56: bigger text (title 14 -> 16 pt, rows 9 -> 11 pt) because the report was hard to read; the columns and the row
+    // height below are widened to match, so nothing runs into the next column. About a quarter more pages than before.
+    UniqueFont hFontTitle = makeFont(16, true);
+    UniqueFont hFontNormal = makeFont(11, false);
+    UniqueFont hFontBold = makeFont(11, true);
     if (!hFontTitle || !hFontNormal || !hFontBold) {
         out.error = L"Couldn't create fonts for the report.";
         return out;
@@ -91,12 +93,12 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
     int marginX = dpiX / 2; // 0.5"
     int marginY = MulDiv(dpiY, 2, 5); // 0.4" top/bottom (v0.11.1; was 0.5")
     int colSupplierX = marginX; // v0.12.6: the supplier name sits in its own left column (on the supplier's first row), not on a line of its own
-    int colSpeciesX = marginX + MulDiv(120, dpiX, 96);
-    int colPriceX = marginX + MulDiv(280, dpiX, 96);
-    int colKgsX = marginX + MulDiv(400, dpiX, 96);
-    int colTotalX = marginX + MulDiv(510, dpiX, 96);
+    int colSpeciesX = marginX + MulDiv(140, dpiX, 96);  // v0.25.56: was 120 / 280 / 400 / 510 (9 pt text)
+    int colPriceX = marginX + MulDiv(350, dpiX, 96);
+    int colKgsX = marginX + MulDiv(458, dpiX, 96);
+    int colTotalX = marginX + MulDiv(566, dpiX, 96);
     int rightEdge = pageWidthPx - marginX;
-    int lineHeight = MulDiv(15, dpiY, 96); // v0.11.1: was 22px
+    int lineHeight = MulDiv(19, dpiY, 96); // v0.11.1: was 22px; v0.25.56: 15 -> 19 for the 11 pt text
     if (lineHeight < 1) lineHeight = 1; // guards ensureSpace/newPage against a zero-progress loop at extreme DPI
     const int supplierGap = MulDiv(6, dpiY, 96); // v0.12.6: thin gap + hairline between suppliers (was a blank line before and after each)
 
@@ -254,7 +256,7 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
             ScopedSelect selFont(curDC.get(), hFontTitle.get());
             TextOutW(curDC.get(), marginX, y, L"Fish Balance - Breakdown Report", 32);
         }
-        y += MulDiv(24, dpiY, 96);
+        y += MulDiv(30, dpiY, 96); // v0.25.56: was 24 (title is now 16 pt)
 
         SYSTEMTIME st;
         GetLocalTime(&st);
@@ -317,7 +319,8 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
                 double book = debtor + cash;
                 double diff = book - entered;
                 bool ok = std::isfinite(diff) && std::abs(diff) < 0.005;
-                l1 = L"Book Total (Debtor + Cash): " + FormatMoney(book);
+                // v0.25.56: show the two parts as well as the total, e.g. "Book Total (Debtor + Cash): $1,200.00 + $1,100.00 = $2,300.00"
+                l1 = L"Book Total (Debtor + Cash): " + FormatMoney(debtor) + L" + " + FormatMoney(cash) + L" = " + FormatMoney(book);
                 l2 = L"Entered Total: " + FormatMoney(entered);
                 l3 = L"Difference: " + FormatMoney(diff) + (ok ? L"  (OK - balanced)" : L"  (OUT OF BALANCE)");
             }

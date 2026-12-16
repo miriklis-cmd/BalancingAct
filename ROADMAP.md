@@ -4,11 +4,11 @@ This is the current plan: where we are, what is next, what is not built, and wha
 (every version's test checklist, the 0.9.x status notes) is frozen in `ROADMAP_ARCHIVE.md`; version-by-version detail
 is in `CHANGELOG.md`; manual checks still to do are in `Testing.md`.
 
-## Where we are (v0.25.49, 2026-12-14)
+## Where we are (v0.25.58, 2026-12-16)
 
 Share tests so far (2026-12-14): the Linux Dell share works from the Lenovo over the LAN and over Tailscale (`TAILSCALE IP`). The HP test is still to do.
 
-**v0.25.49:** shared name lists: names.txt and mixedlots.txt are kept in step between the PCs through `<central>\shared\` (take / send / combine, never blocks). Checks: Testing.md "0.25.49 checks". Still to build from the agreed plan: "Saved <time>" and the newer-copy warning at Open, PC name in the title bar.
+**v0.25.58:** smaller Print Preview heading, bigger page. **v0.25.57:** second attempt at the WinUI Print Preview size (width limit lifted in two places). **v0.25.56:** bigger Breakdown Report text; Book Total line shows debtor + cash = total. **v0.25.55:** the shared-lists memory belongs to one central folder (switching folders no longer replaces this PC's lists). **v0.25.54:** WinUI Print Preview page is bigger. **v0.25.53:** WinUI central-folder box moved to Data & about; plain-colour drop-down menus (best attempt). **v0.25.52:** fixes a slip in 0.25.51 (mixed lots left out of the combined sync). **v0.25.51:** one 3 second check instead of two 4 second ones when the central folder is not reachable. **v0.25.50:** the central-folder check gives up after 4 seconds (the app no longer hangs at start-up with Tailscale off) and the automatic-sync pause follows the folder setting. **v0.25.49:** shared name lists: names.txt and mixedlots.txt are kept in step between the PCs through `<central>\shared\` (take / send / combine, never blocks). Checks: Testing.md "0.25.49 checks". Still to build from the agreed plan: "Saved <time>" and the newer-copy warning at Open, PC name in the title bar.
 
 **v0.25.48:** Australian spelling on screen (Finalise, Finalised, unrecognised). Checks: Testing.md "0.25.48 checks".
 

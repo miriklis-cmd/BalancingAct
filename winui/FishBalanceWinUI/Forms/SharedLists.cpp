@@ -8,6 +8,7 @@ namespace winrt::FishBalanceWinUI::implementation
 {
     namespace
     {
+        std::wstring g_listSyncPausedFor; // the central folder setting the pause belongs to (a different folder is never paused)
         ULONGLONG g_listSyncPausedUntil = 0; // automatic syncs are skipped until this tick count (the Linux Dell was unreachable)
         bool g_listSyncRunning = false;
     }
@@ -38,7 +39,7 @@ namespace winrt::FishBalanceWinUI::implementation
                 *manualMessage = name_sync::ManualMessage(name_sync::AllResult());
             return;
         }
-        if (!manual && g_listSyncPausedUntil != 0 && GetTickCount64() < g_listSyncPausedUntil)
+        if (!manual && g_listSyncPausedUntil != 0 && GetTickCount64() < g_listSyncPausedUntil && g_listSyncPausedFor == g_user.centralDir)
             return;
         const std::wstring namesPath = SharedFilePath(L"names.txt");
         const std::wstring mixedPath = SharedFilePath(L"mixedlots.txt");
@@ -49,6 +50,7 @@ namespace winrt::FishBalanceWinUI::implementation
         const name_sync::AllResult r = name_sync::SyncAll(g_user.centralDir, autosave_shared::DataDir(), namesPath, mixedPath);
         g_listSyncRunning = false;
         g_listSyncPausedUntil = r.unreachable() ? GetTickCount64() + 5ULL * 60ULL * 1000ULL : 0;
+        g_listSyncPausedFor = g_user.centralDir;
 
         if (r.localChanged() && !atStartup)
             ReloadListsFromDisk();

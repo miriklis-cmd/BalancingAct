@@ -9,6 +9,7 @@
 
 #include <windows.h>
 
+#include <cwctype>
 #include <functional>
 #include <string>
 #include <vector>
@@ -64,7 +65,7 @@ inline FileResult SyncFile(const std::wstring& centralRootSetting, const std::ws
     FileResult r;
     const std::wstring root = central_copy::TrimSlashes(centralRootSetting);
     if (root.empty()) return r; // Off
-    if (!central_copy::IsDirectory(root)) { r.outcome = Outcome::Unreachable; return r; }
+    if (!central_copy::IsDirectoryWithin(root)) { r.outcome = Outcome::Unreachable; return r; }
     const std::wstring sharedDir = root + L"\\shared";
     if (!central_copy::IsDirectory(sharedDir)) CreateDirectoryW(sharedDir.c_str(), nullptr);
     if (!central_copy::IsDirectory(sharedDir)) { r.outcome = Outcome::Unreachable; return r; }
@@ -84,7 +85,14 @@ inline FileResult SyncFile(const std::wstring& centralRootSetting, const std::ws
         ReadAllLines(SyncLedgerPath(dataDir), lines);
         return lines;
     }());
-    const auto bi = ledger.find(fileName);
+    // v0.25.55: the remembered "last agreed" fingerprint belongs to ONE central folder. Without this, switching the folder
+    // setting compared this PC's list against another folder's copy using the old folder's memory, decided "only the other
+    // PC changed it" and replaced this PC's list. A folder with no memory of its own always gets the safe combine.
+    std::wstring rootLower = root;
+    for (wchar_t& c : rootLower) c = static_cast<wchar_t>(towlower(c));
+    const std::string rootTag = Fnv1a64Hex(WToUtf8(rootLower));
+    const std::wstring ledgerKey = fileName + L"@" + std::wstring(rootTag.begin(), rootTag.end());
+    const auto bi = ledger.find(ledgerKey);
     const std::string base = bi == ledger.end() ? std::string() : bi->second;
     const std::string lh = localExists ? Fnv1a64Hex(localBytes) : std::string();
     const std::string sh = sharedExists ? Fnv1a64Hex(sharedBytes) : std::string();
@@ -124,7 +132,7 @@ inline FileResult SyncFile(const std::wstring& centralRootSetting, const std::ws
         }
     }
     if (newBase != base) {
-        ledger[fileName] = newBase;
+        ledger[ledgerKey] = newBase;
         std::wstring text;
         for (const std::wstring& line : central_copy::BuildLedgerLines(ledger)) text += line + L"\r\n";
         std::wstring ignored;
@@ -161,6 +169,7 @@ inline AllResult SyncAll(const std::wstring& centralRoot, const std::wstring& da
                          const std::wstring& localMixedPath) {
     AllResult a;
     a.names = SyncFile(centralRoot, L"names.txt", localNamesPath, dataDir, MergeNamesBytes);
+    if (a.names.outcome == Outcome::Unreachable) { a.mixed.outcome = Outcome::Unreachable; return a; } // v0.25.51: do not wait a second time
     a.mixed = SyncFile(centralRoot, L"mixedlots.txt", localMixedPath, dataDir, MergeMixedBytes);
     return a;
 }

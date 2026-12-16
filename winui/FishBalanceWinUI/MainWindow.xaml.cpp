@@ -134,6 +134,22 @@ namespace
         return nullptr;
     }
 
+    // v0.25.57: the element with this x:Name somewhere below root (used to reach a ContentDialog's template part).
+    FrameworkElement FindNamedElement(DependencyObject const& root, hstring const& name)
+    {
+        const int count = Media::VisualTreeHelper::GetChildrenCount(root);
+        for (int i = 0; i < count; ++i)
+        {
+            DependencyObject child = Media::VisualTreeHelper::GetChild(root, i);
+            if (auto fe = child.try_as<FrameworkElement>())
+                if (fe.Name() == name)
+                    return fe;
+            if (auto found = FindNamedElement(child, name))
+                return found;
+        }
+        return nullptr;
+    }
+
     // What is really in an editable Supplier / Species box right now: the inner text box when it has text (the ComboBox's
     // own Text can still be empty until the box loses focus or Enter is pressed), else the ComboBox's Text.
     // v0.24.11: used when saving the half-typed row, so a kill while the caret is still in the box keeps it.
@@ -2907,7 +2923,8 @@ namespace winrt::FishBalanceWinUI::implementation
         FreeRenderedPages(result.pages); // the bitmaps above hold their own copy
 
         // Keep the page as tall as fits in the window (the dialog adds a title, the page buttons and its own buttons).
-        const double imageHeight = (std::max)(300.0, RootGrid().ActualHeight() - 270.0);
+        // v0.25.54: was - 270; the dialog's own maximum size (548 x 756) is lifted below so the page can use the window.
+        const double imageHeight = (std::max)(300.0, RootGrid().ActualHeight() - 200.0); // v0.25.58: was 240 (the title is smaller now)
         st->image = Controls::Image();
         st->image.Stretch(Media::Stretch::Uniform);
         st->image.Height(imageHeight);
@@ -2961,7 +2978,26 @@ namespace winrt::FishBalanceWinUI::implementation
 
         Controls::ContentDialog dlg;
         dlg.XamlRoot(RootGrid().XamlRoot());
-        dlg.Title(box_value(L"Print Preview - Breakdown Report"));
+        {
+            // v0.25.58: a small heading instead of the dialog's big default title, so the page gets the room.
+            Controls::TextBlock heading;
+            heading.Text(L"Print Preview - Breakdown Report");
+            heading.FontSize(15.0);
+            heading.FontWeight(Windows::UI::Text::FontWeights::SemiBold());
+            dlg.Title(heading);
+        }
+        // v0.25.54: a ContentDialog stops at 548 wide x 756 tall by default, which kept the page small in a big window.
+        dlg.Resources().Insert(box_value(L"ContentDialogMaxWidth"), box_value(1600.0));
+        dlg.Resources().Insert(box_value(L"ContentDialogMaxHeight"), box_value(4000.0));
+        // v0.25.57: that alone did not widen it (still 548), so also lift the limit on the dialog's own frame once it is open.
+        dlg.Loaded([](Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&) {
+            if (auto d = sender.try_as<DependencyObject>())
+                if (auto frame = FindNamedElement(d, L"BackgroundElement"))
+                {
+                    frame.MaxWidth(1600.0);
+                    frame.MaxHeight(4000.0);
+                }
+        });
         dlg.Content(panel);
         dlg.PrimaryButtonText(L"Print...");
         dlg.CloseButtonText(L"Close");

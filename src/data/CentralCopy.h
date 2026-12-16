@@ -8,8 +8,11 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <cstdio>
+#include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "../core/CentralCopyLogic.h"
@@ -50,6 +53,23 @@ inline bool IsDirectory(const std::wstring& p) {
     return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+// v0.25.50: like IsDirectory, but a network path (\\server\share) gets at most waitMs to answer. Windows can take a minute or more
+// to give up on an address that is not there (Tailscale off, Linux Dell asleep), and the app must never wait that long to
+// start or to finalise. On a timeout the answer is "not reachable"; the abandoned check finishes harmlessly on its own thread.
+inline bool IsDirectoryWithin(const std::wstring& p, DWORD waitMs = 3000) {
+    if (p.size() < 2 || p[0] != L'\\' || p[1] != L'\\') return IsDirectory(p); // a local drive answers at once
+    struct State { std::atomic<bool> done{false}; std::atomic<bool> isDir{false}; };
+    auto st = std::make_shared<State>();
+    std::wstring path = p;
+    std::thread([st, path] {
+        st->isDir = IsDirectory(path);
+        st->done = true;
+    }).detach();
+    const ULONGLONG until = GetTickCount64() + waitMs;
+    while (!st->done && GetTickCount64() < until) Sleep(20);
+    return st->done && st->isDir;
+}
+
 // Copies ONE finalized day. centralRoot = the setting (e.g. \\192.168.0.5\fbm); empty = feature off.
 // A caller doing several days passes its own loaded ledger and saves it once at the end (ledgerInOut); a caller doing one
 // passes nullptr and the ledger is loaded and saved here.
@@ -64,7 +84,7 @@ inline DayResult CopyDay(const std::wstring& centralRootSetting, const std::wstr
     if (le != ReadBytesError::Ok) { r.kind = Kind::Failed; r.detail = L"this PC's own record could not be read: " + DescribeReadBytesError(le); return r; }
     const std::string localHash = Fnv1a64Hex(localBytes);
 
-    if (!IsDirectory(root)) { r.kind = Kind::Unreachable; return r; }
+    if (!IsDirectoryWithin(root)) { r.kind = Kind::Unreachable; return r; }
     const std::wstring histDir = root + L"\\history";
     if (!IsDirectory(histDir)) CreateDirectoryW(histDir.c_str(), nullptr);
     if (!IsDirectory(histDir)) { r.kind = Kind::Unreachable; return r; }

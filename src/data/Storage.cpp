@@ -327,6 +327,7 @@ bool SaveMixedLots() {
 std::function<void(const std::wstring& note)> g_nameSyncNotify;
 
 static ULONGLONG g_nameSyncPausedUntil = 0; // GetTickCount64() time before which automatic syncs are skipped
+static std::wstring g_nameSyncPausedFor; // the central folder setting the pause belongs to (a different folder is never paused)
 static bool g_nameSyncRunning = false;       // a save made by the sync itself must not start another sync
 
 // Re-reads names.txt and mixedlots.txt after the sync rewrote them. (No emails.txt migration here: that only happens at start-up.)
@@ -347,11 +348,12 @@ void SyncSharedNameLists(bool manual, std::wstring* manualMessage) {
         if (manualMessage) *manualMessage = name_sync::ManualMessage(name_sync::AllResult());
         return;
     }
-    if (!manual && g_nameSyncPausedUntil != 0 && GetTickCount64() < g_nameSyncPausedUntil) return;
+    if (!manual && g_nameSyncPausedUntil != 0 && GetTickCount64() < g_nameSyncPausedUntil && g_nameSyncPausedFor == g_settings.centralDir) return;
     g_nameSyncRunning = true;
     const name_sync::AllResult r = name_sync::SyncAll(g_settings.centralDir, GetSharedDataDir(), NamesPath(), MixedLotsPath());
     g_nameSyncRunning = false;
     g_nameSyncPausedUntil = r.unreachable() ? GetTickCount64() + 5ULL * 60ULL * 1000ULL : 0;
+    g_nameSyncPausedFor = g_settings.centralDir;
     if (r.localChanged()) {
         ReloadNameListsFromDisk();
         if (g_nameSyncNotify) g_nameSyncNotify((r.merged() && !manual) ? name_sync::MergedNote() : std::wstring()); // a manual sync shows its own message

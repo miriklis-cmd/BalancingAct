@@ -476,4 +476,49 @@ TEST_CASE("mixed lots sync the same way") {
     CHECK(f.read(f.sharedDir() + L"\\mixedlots.txt") == "M|rock x|2026-12-01\n");
 }
 
+TEST_CASE("a network path that does not answer is given up on after the wait, not after Windows gives up") {
+    // a local folder answers at once, a missing one is "no"
+    TempDir d;
+    CHECK(central_copy::IsDirectoryWithin(d.path));
+    CHECK_FALSE(central_copy::IsDirectoryWithin(d.path + L"\\nowhere"));
+    // an address nothing answers on: must come back "no" within a few seconds (the 1.5 s wait, plus slack)
+    const ULONGLONG t0 = GetTickCount64();
+    CHECK_FALSE(central_copy::IsDirectoryWithin(L"\\\\10.255.255.1\\fbm", 1500));
+    CHECK(GetTickCount64() - t0 < 5000);
+}
+
+TEST_CASE("both lists together wait only once when the central folder does not answer") {
+    NameSyncFixture f;
+    const ULONGLONG t0 = GetTickCount64();
+    const name_sync::AllResult r = name_sync::SyncAll(L"\\\\10.255.255.1\\fbm", f.data.path, f.localFile(), f.localMixed());
+    CHECK(r.unreachable());
+    CHECK(GetTickCount64() - t0 < 5500); // one 3 s wait, not two
+}
+
+TEST_CASE("the combined sync sends both lists (names and mixed lots)") {
+    NameSyncFixture f;
+    WriteRawFile(f.localFile(), "S|Corbin|2026-01-01\n");
+    WriteRawFile(f.localMixed(), "M|rock x|2026-12-01\n");
+    const name_sync::AllResult r = name_sync::SyncAll(f.central.path, f.data.path, f.localFile(), f.localMixed());
+    CHECK(r.names.outcome == name_sync::Outcome::Sent);
+    CHECK(r.mixed.outcome == name_sync::Outcome::Sent);
+    CHECK(f.read(f.sharedDir() + L"\\mixedlots.txt") == "M|rock x|2026-12-01\n");
+}
+
+TEST_CASE("switching to a different central folder combines the lists, it never replaces this PC's list") {
+    NameSyncFixture f;   // folder A
+    TempDir other;       // folder B, with its own different list
+    WriteRawFile(f.localFile(), "S|Corbin|2026-01-01\nS|Mine|2026-01-01\n");
+    CHECK(f.sync().outcome == name_sync::Outcome::Sent); // this PC and folder A now agree
+    CreateDirectoryW((other.path + L"\\shared").c_str(), nullptr);
+    WriteRawFile(other.path + L"\\shared\\names.txt", "S|Corbin|2026-01-01\nS|Theirs|2026-01-01\n");
+    const auto r = name_sync::SyncFile(other.path, L"names.txt", f.localFile(), f.data.path, name_sync::MergeNamesBytes);
+    CHECK(r.outcome == name_sync::Outcome::Merged);
+    const std::string mine = f.read(f.localFile());
+    CHECK(mine.find("Mine") != std::string::npos);   // not lost
+    CHECK(mine.find("Theirs") != std::string::npos); // and the other folder's name is added
+    DeleteFileW((other.path + L"\\shared\\names.txt").c_str());
+    RemoveDirectoryW((other.path + L"\\shared").c_str());
+}
+
 } // TEST_SUITE

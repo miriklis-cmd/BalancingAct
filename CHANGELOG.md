@@ -30,6 +30,46 @@ for prime time (released).
 ### Tooling
 - New `tools\stage0_scan_fbd.ps1`: read-only scan of `.fbd` files (counts, date and kgs/price statistics, hashes; prints no supplier, species, note or per-row price). Not yet run or tested on Windows.
 
+## [0.25.58] - 2026-12-16
+### Changed
+- WinUI Print Preview: the heading is a small one-line title (it was the dialog's big default title), and the page uses the space that frees up.
+
+## [0.25.57] - 2026-12-16
+### Fixed
+- WinUI Print Preview was still small in 0.25.54: the dialog stayed at its built-in 548 px width. The width limit is now lifted in two places (for the whole app in App.xaml, and on the dialog's own frame when it opens). (Win32 unchanged.)
+
+## [0.25.56] - 2026-12-16
+### Changed
+- Breakdown Report (print, PDF and Print Preview, both apps): bigger text (rows 9 pt -> 11 pt, title 14 pt -> 16 pt) with the columns and row height widened to match. Expect roughly a quarter more pages.
+- The report's Book Total line now shows the two parts: `Book Total (Debtor + Cash): $1,200.00 + $1,100.00 = $2,300.00` (debtor total, cash total, then the sum). When a Debtor/Cash entry cannot be read it still shows `--`.
+
+## [0.25.55] - 2026-12-16
+### Fixed
+- Switching the central folder in Settings could replace this PC's name lists with the new folder's copy (the app said "the name lists were updated from the central folder"). The memory of the last agreed lists now belongs to one central folder, so a folder the app has not synced with before always gets the safe combine (names from both are kept). Existing memory is ignored once, so the first sync after this build is a combine. (Win32 and WinUI share the code.)
+
+## [0.25.54] - 2026-12-16
+### Changed
+- WinUI Print Preview: the page is bigger. The dialog's built-in size limits (548 wide, 756 tall) are lifted and the page uses more of the window height, so it is easier to read. (Win32 unchanged.)
+
+## [0.25.53] - 2026-12-16
+### Changed
+- WinUI Settings: the central folder box moved from "Backups & flags" to "Data & about", the same page as in the Win32 app.
+### Fixed (best attempt, needs a look on the Lenovo)
+- WinUI drop-down menus (File, Edit, Tools, Help) came up a dull grey on the Lenovo while other apps' menus were normal. They now have plain colours (white in the light theme, the dark panel colour in the dark theme) set in App.xaml.
+
+## [0.25.52] - 2026-12-15
+### Fixed
+- 0.25.51 (never released for use: it failed to build) accidentally left the mixed-lots list out of the automatic sync. Put back, with a test that runs both lists through the combined sync.
+
+## [0.25.51] - 2026-12-15
+### Fixed
+- With the central folder not reachable, the app still took about 10 seconds to start and to answer the sync menu item: the names list and the mixed-lots list each waited for their own answer. They now share one check, and the wait is 3 seconds, so about 3 seconds in total.
+
+## [0.25.50] - 2026-12-15
+### Fixed
+- Starting the app (or finalising a day) with the central folder set but not reachable, for example Tailscale off, made the app wait a long time for Windows to give up. The check on a network folder now gets 4 seconds to answer; after that the folder counts as not reachable and the app carries on. A folder on a local drive is unaffected.
+- The 5-minute pause on automatic name-list syncing (after the central folder could not be reached) is now tied to the folder it was started for. Changing the central folder in Settings no longer leaves syncing paused. (Win32 and WinUI)
+
 ## [0.25.49] - 2026-12-14
 
 ### Added

@@ -10,7 +10,20 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
-            <!-- Other app resources here -->
+            <!-- v0.25.57: dialogs (Print Preview) may grow past the built-in 548 x 756; they still size to their content. -->
+            <x:Double x:Key="ContentDialogMaxWidth">1600</x:Double>
+            <x:Double x:Key="ContentDialogMaxHeight">4000</x:Double>
+            <!-- v0.25.53: drop-down menus (File, Edit, ...) were coming up a dull grey on one PC. Plain colours, one per theme. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#E3E8EF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#2B3647" />
+                    <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#3A4659" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

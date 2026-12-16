@@ -465,6 +465,45 @@ Run `run_tests.bat` first: expect 414 unit tests passing and the Windows integra
 
 All of these work on ONE PC with a test central folder (`C:\Temp\central`, set in Settings) and Notepad playing "the other PC". W = Win32, U = WinUI. Do the whole list in one app, then checks 1, 4 and 5 in the other.
 
+- [ ] W+U, the real share: set the box to `\\192.168.0.5\fbm` (Lenovo on the home network), Finalize a test day: "Also copied to the central folder." and the file shows in Explorer at `\\192.168.0.5\fbm\history`. Then DELETE that test file from the share (test days must not stay in the live history).
+- [ ] W+U, the real share: with the Linux Dell switched off (or the Lenovo off the home network), Finalize a test day: it pauses for a few seconds at most, the day is saved here, and the message says NOT copied yet. Switch the Linux Dell back on and run File > Copy Finalized Days...: that day arrives. Delete the test file from the share again.
+
+## 0.25.46 checks (Enter = OK, the Settings colour, the replaced-record safety net)
+
+Run `run_tests.bat` first: expect 409 tests passing in the unit section and the Windows integration section passing (the central-copy tests now also check the safety net). Version in the status bar: 0.25.46.
+
+- [ ] W: after a correction replaces a central record (check 5 above), `history\replaced\<date>_<time>.fbd` appears in the central folder holding the OLD record, and the message says so. Finalizing yet another correction adds a second file there.
+- [ ] W: Finalize Day window: press Enter with the date shown: it finalizes (same as clicking OK). Tab moves between the date, OK and Cancel.
+- [ ] W: Settings window: press Enter in a one-line box (for example Subject): it saves and closes (same as OK). In the Signature box, Enter makes a new line and does NOT close the window.
+- [ ] W: open and close Settings about ten times, including straight after starting the app and after a Finalize: the labels and the margin around the tabs are never blue.
+
+## 0.25.47 checks (Esc cancels Settings and Finalize Day)
+
+Status bar shows 0.25.47.
+
+- [ ] W: open Settings, change something (for example the Subject), press Esc: the window closes and the change is NOT saved (reopen Settings to see the old text).
+- [ ] W: open Finalize Day, press Esc: the window closes and nothing is finalized.
+- [ ] W: in Finalize Day, open the date drop-down calendar and press Esc: only the calendar closes; the window stays. A second Esc closes the window.
+- [ ] W: in Settings, open the Printer drop-down (Display and printing tab) and press Esc: only the list closes; a second Esc closes Settings.
+
+## 0.25.48 checks (Australian spelling)
+
+Status bar shows 0.25.48. Older checks in this file still say "Finalize"; on screen it now says "Finalise".
+
+- [ ] W+U: the button on the Data Entry tab reads **Finalise Day**; once a day is finalised the Win32 button reads **Un-finalise Day** (WinUI shows its locked bar).
+- [ ] W+U: Finalise a test day: the message says "Finalised as ...". Win32 message box title: "Day Finalised".
+- [ ] W: Finalise the same date twice: the question is titled "Already Finalised". The status bar on a locked day says "FINALISED (date) - File: ...".
+- [ ] W+U: the File menu item reads "Copy Finalised Days to Central Folder". The Settings note under the central folder box says "finalised days".
+- [ ] W+U: with entries dated differently, Finalise shows the Entry Dates warning ending "Finalise anyway?" (Win32) / button "Finalise anyway" (WinUI).
+- [ ] W+U: open an OLD finalised file (made before this version): it opens, still locked, same totals. Nothing in the file format changed.
+- [ ] W: the Handling fees list's OK button reads "Finalise".
+
+## 0.25.49 checks (shared name lists)
+
+Run `run_tests.bat` first: expect 414 unit tests passing and the Windows integration section passing (seven new "shared name lists" tests). Status bar shows 0.25.49.
+
+All of these work on ONE PC with a test central folder (`C:\Temp\central`, set in Settings) and Notepad playing "the other PC". W = Win32, U = WinUI. Do the whole list in one app, then checks 1, 4 and 5 in the other.
+
 - [ ] W+U: File > Sync Name Lists with Central Folder: says the lists were sent to the central folder. `C:\Temp\central\shared\names.txt` and `mixedlots.txt` now exist. Run it again: says they are already the same.
 - [ ] W+U: clear the central folder box in Settings, File > Sync Name Lists...: tells you to set the central folder first. Put it back.
 - [ ] W+U: set the box to a folder that does not exist: the menu item says the central folder could not be reached and the lists on this PC are unchanged. Typing entries, adding a new supplier and saving all still work at normal speed. Put the box back.
@@ -473,5 +512,23 @@ All of these work on ONE PC with a test central folder (`C:\Temp\central`, set i
 - [ ] W+U, "both changed": close the app. Add the line `S|Local Only Supplier|2026-12-14` to `C:\BalancingAct\data\names.txt` AND the line `S|Shared Only Supplier|2026-12-14` to `C:\Temp\central\shared\names.txt`, save both, start the app. A message says the lists were changed on both PCs and have been combined. Both suppliers are in the list, and the two names.txt files are now identical. Then delete both test suppliers in Manage Names.
 - [ ] W+U, "a PC with no lists" (like the HP on its first run): close the app, rename `C:\BalancingAct\data\names.txt` to `names.txt.aside`, start the app: the Supplier and Species lists fill from the shared copy. Close the app, delete the new `names.txt` and rename `names.txt.aside` back.
 - [ ] W+U, mixed lots: make a new mixed lot (type a new species such as `test rock x` and choose Mixed lot, or Manage Names > Make mixed lot). `C:\Temp\central\shared\mixedlots.txt` now has it. Remove it again.
-- [ ] W+U, the real share: set the Lenovo's central folder to `\\TAILSCALE IP\fbm`, File > Sync Name Lists...: `\\TAILSCALE IP\fbm\shared` now has `names.txt` and `mixedlots.txt`. Then switch Tailscale off (or the Linux Dell): typing entries and saving still work at normal speed, and the menu item says it could not be reached.
+- [ ] W+U, the real share: set the Lenovo's central folder to `\\TAILSCALE IP\fbm`, File > Sync Name Lists...: `\\TAILSCALE IP\fbm\shared` now has `names.txt` and `mixedlots.txt`. Then switch Tailscale off (or the Linux Dell): the menu item says it could not be reached (automatic syncs at start-up are silent by design). Start-up was too slow with Tailscale off in 0.25.49; see the 0.25.50 checks.
 
+## 0.25.50 to 0.25.58 checks (start-up speed away from the share, sync pause)
+
+Run `run_tests.bat` first: 414 unit tests passing and the Windows integration section passing (one new test about giving up on a network path). Status bar shows 0.25.52 (0.25.53: see the two extra checks below).
+
+- [ ] W+U: central folder `\\TAILSCALE IP\fbm`, Tailscale OFF: close and start the app. It opens within about 3-4 seconds (0.25.50 took about 10). Typing entries and saving are at normal speed.
+- [ ] W+U: same, File > Sync Name Lists with Central Folder: says the central folder could not be reached, within about 4 seconds.
+- [ ] W+U: with Tailscale off, finalise a day: the Day Finalised message appears within about 4 seconds and says the central folder could not be reached; the day is still finalised on this PC.
+- [ ] W+U: Tailscale ON again, File > Sync Name Lists...: sent / already the same. `\\TAILSCALE IP\fbm\shared` has `names.txt` and `mixedlots.txt`.
+- [ ] W+U, the pause follows the folder: with the central folder set to a missing folder (as above, so a sync fails), open Settings, change it to `C:\Temp\central`, OK, then add a new supplier: it appears in `C:\Temp\central\shared\names.txt` straight away (no 5 minute wait). Put the folder back, delete the test supplier.
+- [ ] U (0.25.53): Settings > Data & about now has "Central folder on the Linux Dell" under the data folder (and it is no longer on Backups & flags). Type a folder, OK, reopen Settings: it is remembered. The Win32 app shows the same value.
+- [ ] U (0.25.53): open File, Edit, Tools and Help: the drop-down menus are white (light theme), not grey. If they are still grey, say so: it is then not coming from our resources.
+- [ ] U (0.25.54): Print Preview is clearly bigger than before: with the window maximised the page fills most of the screen height and is easy to read. Next / Previous still work, Print... still opens the print dialog, Close closes it. Try it with the window small as well: nothing is cut off, the buttons are reachable (the dialog scrolls if it must).
+- [ ] W+U (0.25.55): switching folders must not replace this PC's lists. Note what suppliers you have. In Settings change the central folder to `C:\Temp\central` (which has an older, different list) and press OK, then use File > Sync Name Lists: you get "combined" (or "sent"), never "updated from the central folder", and every supplier you had is still in Manage Names. Switch back to `\\TAILSCALE IP\fbm` and sync: also fine, nothing missing.
+- [ ] W+U (0.25.56): Print Preview of the Breakdown Report: text is clearly bigger and easy to read. Look at the longest names (for example "King George Whiting Total", "Crayfish (Cooked) Total", a long supplier name): nothing runs into the next column or over a grid line. The prices, kgs and totals columns line up and the biggest total ($ with thousands) fits on the page. Check the last page and GRAND TOTAL too.
+- [ ] W+U (0.25.56): the report's Book Total line reads like `Book Total (Debtor + Cash): $1,200.00 + $1,100.00 = $2,300.00`. With only a Debtor amount it shows `$1,200.00 + $0.00 = $1,200.00`. With a book written as several amounts (`1000+250-40;500`) the debtor part is that evaluated total. Type something unreadable into Debtor (for example `12abc`): the line shows `--`.
+- [ ] W+U (0.25.56): print or save to PDF once (Microsoft Print to PDF): same layout as the preview, the text is bigger than before, page count is sensible.
+- [ ] U (0.25.57): Print Preview dialog is much wider and taller than the old 550 px: with the window maximised the page fills most of the window height and is easy to read; Next / Previous / Print... / Close work. Make the window small and open it again: nothing is cut off. The other dialogs (Settings, Finalise Day, Manage Names prompts) look the same as before.
+- [ ] U (0.25.58): Print Preview heading is small (one line, about the size of a menu label) and the page starts close under it and is bigger than before. Nothing is cut off with the window maximised or small.
