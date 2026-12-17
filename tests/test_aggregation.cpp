@@ -543,8 +543,8 @@ TEST_CASE("Reports prefer the master-list spelling (v0.17.0)") {
 TEST_CASE("FindNameByKeyPrefix: auto-complete ignoring spaces/punctuation (v0.17.1)") {
     const std::vector<std::wstring> names = { L"J T Gray", L"Jbrown", L"S/Mlt", L"Wgreen" };
     size_t c = 99;
-    CHECK(FindNameByKeyPrefix(names, L"jtm", c) == L"J T Gray");
-    CHECK(c == 5);                       // "J T M" typed, "oyce" is the suggestion
+    CHECK(FindNameByKeyPrefix(names, L"jtg", c) == L"J T Gray");
+    CHECK(c == 5);                       // "J T G" typed, "ray" is the suggestion
     CHECK(FindNameByKeyPrefix(names, L"smlt", c) == L"");   // whole name typed - nothing left to suggest
     CHECK(FindNameByKeyPrefix(names, L"sm", c) == L"S/Mlt");
     CHECK(c == 3);

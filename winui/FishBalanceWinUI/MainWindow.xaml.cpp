@@ -2767,7 +2767,6 @@ namespace winrt::FishBalanceWinUI::implementation
         Controls::TextBlock text;
         text.TextWrapping(TextWrapping::Wrap);
         text.Text(
-            L"A native replacement for the BALANCE_PivotTable spreadsheet.\n\n"
             L"1. Enter each delivery on the Data Entry tab and fill in the Debtor / Cash figures from the books to check they balance.\n"
             L"2. See a $ total per supplier on the Total Overview tab.\n"
             L"3. See supplier > species > price with weights on the Breakdown tab (double-click a row to list the entries behind it).\n"

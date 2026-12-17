@@ -24,7 +24,7 @@ struct UserSettings {
     int printOrientation = 0;                      // PRINTORIENT 0 printer default, 1 portrait, 2 landscape
     int printPaper = 0;                            // PRINTPAPER 0 printer default, 1 A4, 2 A3
     std::wstring centralDir;                        // CENTRALDIR (v0.25.45): central folder on the Linux Dell, e.g. \\192.168.0.5\fbm; empty = no central copy
-    std::wstring holderSuppliers = L"Inlet Co";      // HOLDERSUPPLIERS (v0.25.16): suppliers whose rows are reviewed at Finalize, separated by semicolons; a missing key means Inlet Co, an empty value means none
+    std::wstring holderSuppliers = L"";      // HOLDERSUPPLIERS (v0.25.16): suppliers whose rows are reviewed at Finalize, separated by semicolons; a missing key means Inlet Co, an empty value means none
 };
 
 // Reads every key from <dir>\settings.txt; a missing file/key gives the default, an out-of-range value is clamped.
@@ -52,7 +52,7 @@ inline UserSettings LoadUserSettings(const std::wstring& dir) {
     s.printer = ReadSetting(dir, L"PRINTER");
     s.printOrientation = ClampPrintOrientation(num(L"PRINTORIENT", 0));
     s.printPaper = ClampPrintPaper(num(L"PRINTPAPER", 0));
-    s.holderSuppliers = CleanHolderSuppliersText(ReadSettingOr(dir, L"HOLDERSUPPLIERS", L"Inlet Co"));
+    s.holderSuppliers = CleanHolderSuppliersText(ReadSettingOr(dir, L"HOLDERSUPPLIERS", L""));
     s.centralDir = ReadSetting(dir, L"CENTRALDIR");
     return s;
 }

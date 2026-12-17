@@ -30,6 +30,28 @@ for prime time (released).
 ### Tooling
 - New `tools\stage0_scan_fbd.ps1`: read-only scan of `.fbd` files (counts, date and kgs/price statistics, hashes; prints no supplier, species, note or per-row price). Not yet run or tested on Windows.
 
+## [0.27.7] - 2026-12-17
+
+Privacy, small behaviour change: three more real supplier names, and a supplier name that was the built-in default for "Suppliers to review at Finalise", were replaced with made-up ones in the docs, comments and tests. **The built-in default for that Settings box is now empty** (it used to be one particular supplier name): on a PC whose settings file has never been saved since 0.25.16, type the holder supplier into Settings > Suppliers to review at Finalise once. PCs that have saved Settings since 0.25.16 are not affected. All 456 unit tests pass.
+
+## [0.27.6] - 2026-12-17
+
+Privacy, no behaviour change: the remaining real supplier names in the docs, comments and tests were replaced with made-up ones (Jevans & Son, Ilford, Lyons, Aldous, J T Gray); two tests that type the start of a name were updated to match. All 456 unit tests pass.
+
+## [0.27.5] - 2026-12-17
+
+- **Fix (found by Jack's `run_tests.bat` on 0.27.2):** the Windows integration test "Manage Names rename/merge and email fields enforce the same limit" still expected the email box to stop at 255 characters; since 0.27.0 it holds up to 400 (several addresses). The app was right and the test was out of date; the test now expects `kMaxEmailFieldLength`.
+- The "A native replacement for the BALANCE_PivotTable spreadsheet." line is gone from Help > About (both apps).
+- Privacy: the Tailscale addresses in the docs and comments now read `TAILSCALE IP`, and the Linux login name in the PostgreSQL proposal reads `ADMIN USER`. No behaviour change. GitHub's older commits are rewritten with a separate kit kept OUTSIDE the repository (it contains the old values).
+
+## [0.27.4] - 2026-12-17
+
+Privacy clean-up of the public repository; no behaviour change. Real supplier names and the PC name were replaced with made-up ones in the docs, comments and tests (suppliers Jbrown / J Brown and Wgreen, PC name OFFICE-PC1). All 456 unit tests still pass.
+
+## [0.27.3] - 2026-12-17
+
+Documents only; no behaviour change. Testing.md: the real-printer check ticked (Jack, 2026-12-17). ROADMAP.md updated to match.
+
 ## [0.27.2] - 2026-12-17
 
 Documents only; no behaviour change.

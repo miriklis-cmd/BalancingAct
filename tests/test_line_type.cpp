@@ -97,7 +97,7 @@ TEST_CASE("Holder supplier list parsing and matching") {
     CHECK(h[1] == L"Other Co");
     CHECK(h[2] == L"Third");
     CHECK(JoinHolderSuppliers(h) == L"Inlet Co; Other Co; Third");
-    CHECK(IsHolderSupplier(L"IMPORTS", h));
+    CHECK(IsHolderSupplier(L"INLET CO", h));
     CHECK(IsHolderSupplier(L"other co.", h));
     CHECK_FALSE(IsHolderSupplier(L"Supplier A", h));
     CHECK(ParseHolderSuppliers(L"  ;  ").empty());

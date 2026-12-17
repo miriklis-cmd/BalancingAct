@@ -128,7 +128,7 @@ Gmail failure paths (the normal path is in daily use):
 - [ ] Do the first sign-in once on the laptop too (each PC signs in once).
 
 Printing and copies:
-- [ ] A real physical printer: page not garbled, species names do not run into the Price column. WinUI Print dialog: Copies = 2 gives two copies.
+- [x] A real physical printer: page not garbled, species names do not run into the Price column. WinUI Print dialog: Copies = 2 gives two copies. (Jack, 2026-12-17: a real printer works.)
 
 Portable and copied exe:
 - [x] Portable copy: exe in a new folder with an empty `portable.txt`: title shows [PORTABLE TEST COPY], a `data` folder appears, `C:\BalancingAct\data` untouched, runs alongside the real app, deleting the folder leaves nothing behind. (Jack, 2026-11-28, on the other machine.)
@@ -594,3 +594,9 @@ Run `run_tests.bat` first: 456 unit tests passing. Use Gmail drafts (what the st
 - [ ] W+U: "Skip - no notes" still leaves out the ticked suppliers.
 - [ ] W+U: tick every supplier: a message says none are being emailed and nothing is created. Cancel on the notes screen creates nothing.
 - [ ] W+U: rename a supplier that has two addresses / the tick, and merge it into another: the addresses and tick follow as a single address did. Undo puts them back.
+
+## 0.27.7 checks (holder supplier default is now empty)
+
+- [ ] W+U, EVERY PC (Lenovo, and the HP before it goes live): Tools > Settings > Suppliers to review at Finalise contains your holder supplier's name (type it if the box is empty, then OK). Without it, Finalise lists no handling-fee review rows.
+- [ ] W+U: Finalise a test day that has a row from that supplier: the "Handling fees?" list still appears.
+- [ ] W+U: run_tests.bat passes (unit 456; the Windows integration suite passes again after the 0.27.7 test fix).

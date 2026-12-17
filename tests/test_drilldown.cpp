@@ -269,7 +269,7 @@ TEST_CASE("GrandTotalLabel says (filtered) only while a filter is on") {
 }
 TEST_CASE("Filtered Breakdown: every row's drill-down adds up to that row (the 0.25.0 / 0.25.1 mismatch)") {
     const auto all = Fixture();
-    for (const wchar_t* filter : { L"", L"flat", L"ilford", L"bream", L"jenk", L"nomatch" }) {
+    for (const wchar_t* filter : { L"", L"flat", L"ilford", L"bream", L"jeva", L"nomatch" }) {
         const auto shown = FilterEntries(all, filter);           // what the screen was built from
         const auto data = BuildBreakdownData(shown);
         const auto refs = BuildBreakdownRowRefs(data);

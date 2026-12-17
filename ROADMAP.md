@@ -4,7 +4,7 @@ This is the current plan: where we are, what is next, what is not built, and wha
 (every version's test checklist, the 0.9.x status notes) is frozen in `ROADMAP_ARCHIVE.md`; version-by-version detail
 is in `CHANGELOG.md`; manual checks still to do are in `Testing.md`.
 
-## Where we are (v0.27.2, 2026-12-17)
+## Where we are (v0.27.7, 2026-12-17)
 
 Share tests so far (2026-12-14): the Linux Dell share works from the Lenovo over the LAN and over Tailscale (`TAILSCALE IP`). The HP test is still to do.
 
@@ -14,7 +14,7 @@ Share tests so far (2026-12-14): the Linux Dell share works from the Lenovo over
 
 **Tested and passed by Jack, 2026-12-17 (ticked in Testing.md):** 0.25.60 (title bar, saved time, Newer Copy and Discard boxes), 0.26.0 (Find box, Merge, WinUI Esc), 0.26.1 (WinUI Print Preview panel, accepted), 0.26.4 (Excel export), the Regression pass, and the unit test suite.
 
-**Built but Jack has not ticked the checks yet (Testing.md):** 0.26.2 (fee and $0 lines - confirm the Mussels lines stay unflagged); 0.25.15-0.25.17 (Kgs one decimal, line types, Win32 Finalise "Handling fees?" list); 0.25.43-0.25.49 (WinUI mixed lots, Finalise warning, central copy, shared lists); 0.25.50-0.25.59; 0.26.3 Size box; 0.26.5 printout and About; 0.27.0 email checks. Also the older "Still to check" items (Gmail failure paths, a real printer, exe-only copy, WinUI backups).
+**Built but Jack has not ticked the checks yet (Testing.md):** 0.26.2 (fee and $0 lines - confirm the Mussels lines stay unflagged); 0.25.15-0.25.17 (Kgs one decimal, line types, Win32 Finalise "Handling fees?" list); 0.25.43-0.25.49 (WinUI mixed lots, Finalise warning, central copy, shared lists); 0.25.50-0.25.59; 0.26.3 Size box; 0.26.5 printout and About; 0.27.0 email checks. Also the older "Still to check" items (Gmail failure paths, exe-only copy, WinUI backups; a real printer passed 2026-12-17).
 
 **Still to build (production bar):** Stage 4 (finalised sheet to rows, name key, weighted average, sale / fee / distributed / mixed-lot counting rules, with tests); Stage 0 inventory scans (A: finalised files on the Lenovo, C: PC facts on both PCs); WinUI installable on the HP (D2, needs a certificate the HP trusts); the final regression pass on both PCs; then the PostgreSQL stages. Optional features not started: cheapest-supplier highlight, Print / PDF for Total Overview and By Species, price trend per species.
 

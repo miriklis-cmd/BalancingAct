@@ -1932,8 +1932,7 @@ void DoExportCsv() {
 void DoAbout() {
     std::wstring title = std::wstring(L"About Fish Balance Manager - v") + APP_VERSION;
     MessageBoxW(g_hMainWnd,
-        L"Fish Balance Manager\n"
-        L"A native replacement for the BALANCE_PivotTable spreadsheet.\n\n"
+        L"Fish Balance Manager\n\n"
         L"THE FOUR TABS\n"
         L"  1.  Data Entry - enter each delivery, and the Debtor / Cash figures from the books to check they balance.\n"
         L"  2.  Total Overview - a $ total for each supplier.\n"
@@ -3381,7 +3380,7 @@ TEST_CASE("Manage Names rename/merge and email fields enforce the same limit") {
     ApplyFieldLengthLimits(limits);
 
     CHECK(TypeCharsAndGetResultingLength(hTarget, (int)kMaxSupplierSpeciesLength + 20) == (int)kMaxSupplierSpeciesLength);
-    CHECK(TypeCharsAndGetResultingLength(hEmail, (int)kMaxSupplierSpeciesLength + 20) == (int)kMaxSupplierSpeciesLength);
+    CHECK(TypeCharsAndGetResultingLength(hEmail, (int)kMaxEmailFieldLength + 20) == (int)kMaxEmailFieldLength);   // v0.27.0: the email box holds several addresses
 
     DestroyWindow(host);
 }
