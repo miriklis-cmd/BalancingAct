@@ -31,6 +31,7 @@
 #include "../core/FishBalanceCore.h"
 #include "../core/FishBalanceControlLimits.h"
 #include "../core/NameMaster.h"
+#include "../core/NameFindLogic.h" // v0.26.0: the Find box rules
 #include "../data/AppData.h"
 #include "../data/FishBalanceWin32IO.h"
 #include "../data/Storage.h"
@@ -96,6 +97,7 @@ HWND g_hEmailLbl = nullptr, g_hEmailEdit = nullptr, g_hEmailBtn = nullptr;
 HWND g_hAliasLbl = nullptr, g_hAliasEdit = nullptr, g_hAliasAddBtn = nullptr, g_hAliasRemBtn = nullptr;
 HWND g_hStatus = nullptr, g_hUndoBtn = nullptr, g_hCloseBtn = nullptr;
 HWND g_hMixedLbl = nullptr, g_hMixedInfo = nullptr, g_hMixedBtn = nullptr; // v0.25.36: species only (where the Email row is for suppliers)
+HWND g_hFindLbl = nullptr, g_hFindEdit = nullptr, g_hFindInfo = nullptr;      // v0.26.0: Find box
 
 bool g_isSupplier = true;
 std::vector<ManageRow> g_rows;
@@ -775,10 +777,36 @@ void DoUndo() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// v0.26.0: Find box. Typing jumps to (selects and scrolls to) the first name that contains the text, preferring one that
+// STARTS with it; the text is matched against the name and its "also known as" spellings. Enter goes to the next match.
+// Nothing is hidden or rebuilt, so the ticks chosen for a merge are never lost while finding the next name.
+// ---------------------------------------------------------------------------
+std::wstring FindTyped() {
+    if (!g_hFindEdit) return std::wstring();
+    wchar_t buf[kMaxSupplierSpeciesLength + 2];
+    GetWindowTextW(g_hFindEdit, buf, (int)(kMaxSupplierSpeciesLength + 2));
+    return buf;
+}
+
+void DoFind(bool next) {
+    if (!g_hFindEdit || !g_hFindInfo || !g_hList) return;
+    const std::wstring typed = FindTyped();
+    std::vector<std::wstring> names, aliases;
+    for (const ManageRow& r : g_rows) { names.push_back(r.name); aliases.push_back(r.aliases); }
+    const name_find::Hits hits = name_find::FindHits(names, aliases, typed);
+    SetWindowTextW(g_hFindInfo, name_find::InfoText(typed, hits).c_str());
+    const int target = name_find::PickTarget(hits, next, SelectedRow());
+    if (target < 0) return;
+    ListView_SetItemState(g_hList, target, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    ListView_EnsureVisible(g_hList, target, FALSE);
+}
+
 // Esc closes the popup from any control; Enter in the Name / Email boxes presses Rename / Save Email. This is a
 // plain window, not a dialog, so none of that comes for free (same approach as DrillDownWindow.cpp).
 LRESULT CALLBACK ManageChildSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
     if (msg == WM_KEYDOWN && wParam == VK_ESCAPE) {
+        if (hwnd == g_hFindEdit && GetWindowTextLengthW(hwnd) > 0) { SetWindowTextW(hwnd, L""); return 0; } // Esc clears the find text first
         DestroyWindow(GetParent(hwnd));
         return 0; // hwnd is destroyed with its parent - nothing may touch it after this
     }
@@ -787,8 +815,9 @@ LRESULT CALLBACK ManageChildSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPA
         if (msg == WM_KEYDOWN) {
             if (id == ID_MNG_NAME_EDIT) PostMessageW(GetParent(hwnd), WM_COMMAND, MAKEWPARAM(ID_MNG_RENAME, BN_CLICKED), (LPARAM)g_hRenameBtn);
             if (id == ID_MNG_EMAIL_EDIT) PostMessageW(GetParent(hwnd), WM_COMMAND, MAKEWPARAM(ID_MNG_EMAIL_SAVE, BN_CLICKED), (LPARAM)g_hEmailBtn);
+            if (id == ID_MNG_FIND_EDIT) DoFind(true); // Enter = the next match
         }
-        if (id == ID_MNG_NAME_EDIT || id == ID_MNG_EMAIL_EDIT) return 0; // swallow the Enter so there is no beep
+        if (id == ID_MNG_NAME_EDIT || id == ID_MNG_EMAIL_EDIT || id == ID_MNG_FIND_EDIT) return 0; // swallow the Enter so there is no beep
     }
     if (msg == WM_NCDESTROY) RemoveWindowSubclass(hwnd, ManageChildSubclassProc, 1);
     return DefSubclassProc(hwnd, msg, wParam, lParam);
@@ -799,6 +828,9 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
     case WM_CREATE: {
         g_hRadioSupplier = MakeControl(L"BUTTON", L"Suppliers", WS_VISIBLE | WS_TABSTOP | BS_AUTORADIOBUTTON | BS_PUSHLIKE | WS_GROUP, ID_MNG_RADIO_SUPPLIER, hwnd);
         g_hRadioSpecies = MakeControl(L"BUTTON", L"Species", WS_VISIBLE | WS_TABSTOP | BS_AUTORADIOBUTTON | BS_PUSHLIKE, ID_MNG_RADIO_SPECIES, hwnd);
+        g_hFindLbl = MakeControl(L"STATIC", L"Find:", WS_VISIBLE, 0, hwnd);
+        g_hFindEdit = MakeControl(L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, ID_MNG_FIND_EDIT, hwnd);
+        g_hFindInfo = MakeControl(L"STATIC", L"", WS_VISIBLE | SS_NOPREFIX | SS_ENDELLIPSIS, 0, hwnd);
         // SS_NOPREFIX everywhere a name can appear: "Jevans & Son" must show the '&' literally.
         g_hDupLbl = MakeControl(L"STATIC", L"", WS_VISIBLE | SS_NOPREFIX | SS_ENDELLIPSIS, 0, hwnd);
         g_hDupBtn = MakeControl(L"BUTTON", L"Tick these", WS_VISIBLE | WS_TABSTOP, ID_MNG_DUP_TICK, hwnd);
@@ -829,7 +861,7 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         g_hMixedBtn = MakeControl(L"BUTTON", L"Make mixed lot", WS_VISIBLE | WS_TABSTOP, ID_MNG_MIXED, hwnd);
         if (!g_hRadioSupplier || !g_hRadioSpecies || !g_hDupLbl || !g_hDupBtn || !g_hHint || !g_hList || !g_hTickLbl ||
             !g_hMergeBtn || !g_hNameLbl || !g_hNameEdit || !g_hRenameBtn || !g_hListBtn || !g_hEmailLbl ||
-            !g_hEmailEdit || !g_hEmailBtn || !g_hAliasLbl || !g_hAliasEdit || !g_hAliasAddBtn || !g_hAliasRemBtn || !g_hStatus || !g_hUndoBtn || !g_hCloseBtn || !g_hMixedLbl || !g_hMixedInfo || !g_hMixedBtn) {
+            !g_hEmailEdit || !g_hEmailBtn || !g_hAliasLbl || !g_hAliasEdit || !g_hAliasAddBtn || !g_hAliasRemBtn || !g_hStatus || !g_hUndoBtn || !g_hCloseBtn || !g_hMixedLbl || !g_hMixedInfo || !g_hMixedBtn || !g_hFindLbl || !g_hFindEdit || !g_hFindInfo) {
             SetLastError(ERROR_INVALID_WINDOW_HANDLE);
             return -1;
         }
@@ -850,6 +882,8 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         AddColumn(g_hList, 3, L"Also known as", 170);
         AddColumn(g_hList, 4, L"", 120);
 
+        SendMessageW(g_hFindEdit, EM_LIMITTEXT, (WPARAM)kMaxSupplierSpeciesLength, 0);
+        SetWindowSubclass(g_hFindEdit, ManageChildSubclassProc, 1, 0);
         SetWindowSubclass(g_hList, ManageChildSubclassProc, 1, 0);
         SetWindowSubclass(g_hNameEdit, ManageChildSubclassProc, 1, 0);
         SetWindowSubclass(g_hEmailEdit, ManageChildSubclassProc, 1, 0);
@@ -860,6 +894,7 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         SendMessageW(g_hRadioSupplier, BM_SETCHECK, BST_CHECKED, 0);
         SetStatus(L"");
         PopulateList(L"");
+        SetFocus(g_hFindEdit); // v0.26.0: open with the cursor in the Find box - just start typing a name
         return 0;
     }
     case WM_SIZE: {
@@ -868,6 +903,9 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         const int w = rc.right;
         MoveWindow(g_hRadioSupplier, S(15), S(12), S(110), S(28), TRUE);
         MoveWindow(g_hRadioSpecies, S(125), S(12), S(110), S(28), TRUE);
+        MoveWindow(g_hFindLbl, S(260), S(17), S(42), S(22), TRUE);            // v0.26.0
+        MoveWindow(g_hFindEdit, S(304), S(13), S(220), S(26), TRUE);
+        MoveWindow(g_hFindInfo, S(534), S(17), (std::max)(0, w - S(534) - S(15)), S(22), TRUE);
         MoveWindow(g_hDupLbl, S(15), S(48), w - S(30) - S(115), S(22), TRUE);
         MoveWindow(g_hDupBtn, w - S(15) - S(105), S(46), S(105), S(26), TRUE);
         MoveWindow(g_hHint, S(15), S(76), w - S(30), S(20), TRUE);
@@ -917,9 +955,11 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         if ((id == ID_MNG_RADIO_SUPPLIER || id == ID_MNG_RADIO_SPECIES) && code == BN_CLICKED) {
             g_isSupplier = (id == ID_MNG_RADIO_SUPPLIER);
             SetStatus(L"");
+            SetWindowTextW(g_hFindEdit, L""); // a different list: start the Find box afresh
             PopulateList(L"");
             return 0;
         }
+        if (id == ID_MNG_FIND_EDIT && code == EN_CHANGE) { DoFind(false); return 0; }
         if (id == ID_MNG_NAME_EDIT && code == EN_CHANGE) {
             if (!g_settingText) {
                 const int sel = SelectedRow();
@@ -954,6 +994,8 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
     case WM_DESTROY:
         g_undo = UndoSnapshot(); // an Undo is only offered while the window that made the change is open
         g_hList = nullptr;
+        g_hFindEdit = nullptr;
+        g_hFindInfo = nullptr;
         if (g_hMainWnd) EnableWindow(g_hMainWnd, TRUE);
         g_hManageWnd = nullptr;
         SetForegroundWindow(g_hMainWnd);
@@ -1047,6 +1089,16 @@ bool ResolveOneName(HWND owner, const wchar_t* kindLower, const wchar_t* kindTit
 }
 
 } // namespace
+
+// v0.25.59: see ManageNamesWindow.h. Outside the anonymous namespace so the message loop in main.cpp can call it.
+bool ManageNamesHandleEscape(HWND target) {
+    if (!g_hManageWnd || !IsWindow(g_hManageWnd)) return false;
+    if (target != g_hManageWnd && !IsChild(g_hManageWnd, target)) return false;
+    if (g_hAliasEdit && SendMessageW(g_hAliasEdit, CB_GETDROPPEDSTATE, 0, 0)) return false; // Esc closes the open list first
+    if (target == g_hFindEdit && GetWindowTextLengthW(g_hFindEdit) > 0) { SetWindowTextW(g_hFindEdit, L""); return true; } // clears the find text first
+    DestroyWindow(g_hManageWnd);
+    return true;
+}
 
 // ---------------------------------------------------------------------------
 // Public: entry-time checks (called by CommitEntryForm in main.cpp)

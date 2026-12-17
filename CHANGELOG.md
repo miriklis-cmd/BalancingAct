@@ -30,6 +30,49 @@ for prime time (released).
 ### Tooling
 - New `tools\stage0_scan_fbd.ps1`: read-only scan of `.fbd` files (counts, date and kgs/price statistics, hashes; prints no supplier, species, note or per-row price). Not yet run or tested on Windows.
 
+## [0.26.5] - 2026-12-17
+### Changed (both apps)
+- **Printout, after the staff's feedback:** no coloured band on the supplier Total row any more - just that row in bold (everything else, including species totals, is plain) with a thin black line under it. The supplier's name stays bold. (The Excel export keeps its blue-grey shading.)
+
+### Changed (Win32)
+- **Help > About is easier to read:** shorter and grouped under headings (The four tabs / Entering and fixing / Printing and export / Saving and backups / Names), with one short line per point instead of long paragraphs. It now mentions Export to Excel.
+
+## [0.26.4] - 2026-12-17
+### Changed (both apps)
+- **File > Export to Excel... writes one Excel workbook with a sheet for each report** - Entries, Overview by Supplier, By Species and Breakdown - instead of everything in one CSV sheet. Numbers are real numbers (Excel can add them up), the headers are bold and shaded and stay in view when you scroll, and supplier totals are bold and shaded in the Breakdown sheet. Text is always stored as text, never as a formula. The plain CSV file is still there: choose "CSV File" in the file type box (or end the name in .csv). New shared code `src/core/XlsxWriter.h` and `src/core/ReportSheets.h` (unit tested; also opened with a spreadsheet reader to check). 440 unit tests.
+- **Printout (Print, PDF and Print Preview, both apps), from the staff's notes:** a supplier's own Total row is now the major line - bold, on a light blue-grey band, with a thick dark line under it, so one supplier stands out clearly from the next; species totals are no longer bold; the supplier name stays bold.
+
+## [0.26.3] - 2026-12-17
+### Added (WinUI)
+- **Print Preview has a Size box (25%, 50%, 75%, 100%, 125%, 150%, 200%)** in the top bar. 100% is the page fitted to the window width (at most 1500 px), as in 0.26.1; smaller percentages show more of the page, larger ones show less and the page scrolls sideways as well as up and down. It starts at 100% each time.
+
+## [0.26.2] - 2026-12-17
+### Fixed (both apps)
+- **Handling-fee and Distributed ($0) lines no longer get the "unusual price" warning.** A Mussels handling fee of $0.80/kg and its $0.00 Distributed line were being flagged because they were compared with the real Mussels sale prices. They are now skipped for the check, and they are also left out of the prices the real sale lines are compared against (so a fee no longer drags the "normal" range down or up). Marking rows as Handling fee / Sale and Finalise Day re-check the species straight away; a sheet saved by an older version has the stray marks cleared when it is opened. A genuinely mistyped sale price is still flagged. 432 unit tests.
+
+## [0.26.1] - 2026-12-17
+### Changed (WinUI)
+- **Print Preview is now a panel over the whole window instead of a pop-up dialog.** WinUI kept the dialog about 550 pixels wide whatever we tried (0.25.54, 0.25.57), so the page stayed small. The page is now drawn as wide as the window allows (up to about 1500 px) and scrolls up and down; Previous / Next, Print and Close are in a bar along the top. Esc closes it. A new page starts at its top. Opening it twice does nothing the second time.
+- This build contains everything from 0.25.59 onwards (0.25.60, 0.25.61/0.26.0 and this change). If the new Print Preview is not liked, go back to 0.25.59's `MainWindow.xaml.cpp` Print Preview only.
+
+## [0.26.0] - 2026-12-17
+**Version numbering:** from here the middle number goes up for each new feature (0.26.0, 0.27.0 ...) and the last number is for fixes and small changes. This build also contains everything built as 0.25.60 (saved time, PC name, newer-copy warning).
+
+### Added (both apps)
+- **Find box in Manage Supplier / Species Names.** Typing in the "Find" box jumps to (selects and scrolls to) the first name that contains the text, preferring one that starts with it; the text is also matched against a name's "also known as" spellings. Enter goes to the next match, wrapping round. A note beside the box says "3 matches (Enter = next)" or "No match". The window opens with the cursor in the Find box, so you can just start typing. Nothing is hidden or rebuilt, so the ticks chosen for a merge are never lost while you look for the next name. Switching between Suppliers and Species clears the box. (Win32: Esc in the box clears it first, a second Esc closes the window.)
+- New shared code `src/core/NameFindLogic.h` (unit tested). 426 unit tests.
+
+## [0.25.60] - 2026-12-17
+### Added (both apps)
+- **Saved time:** the status bar shows when the open file was last saved, read from the file itself (no change to the file format), for example `File: 16-12-26.fbd  (saved 16/12/2026 9:41 am)`. It follows every Save. Not shown for a file on a network share (asking a slow or sleeping share for a file's time could make the window wait).
+- **PC name in the title bar:** `Fish Balance Manager - 16-12-26.fbd  -  OFFICE-PC1`, so a sheet passed between the HP and the Lenovo is never confused.
+- **Newer-copy warning at Open:** before File > Open / Recent Files loads a file, the app checks this PC's own copies of the same day: the autosave (the sheet being worked on) and the finalised record in the history folders. If one is for the same day, has different content and was saved LATER than the file being opened, it asks "This PC has a newer copy of <day> ... Open the older file anyway?" (default No). Same content, an older copy, another day, or opening the file that is already open never warns. Nothing is added to the file format.
+- New shared code: `src/core/OpenCheckLogic.h` (pure rules, unit tested) and `src/data/OpenCheck.h` (Windows side). 418 unit tests.
+
+## [0.25.59] - 2026-12-16
+### Fixed
+- Win32 Manage Supplier / Species Names: Esc did nothing unless the focus was in the name list, the Name or Email box or the Close button. It now closes the popup from anywhere in it (an open alias drop-down closes first, as usual). The WinUI app already did this.
+
 ## [0.25.58] - 2026-12-16
 ### Changed
 - WinUI Print Preview: the heading is a small one-line title (it was the dialog's big default title), and the page uses the space that frees up.

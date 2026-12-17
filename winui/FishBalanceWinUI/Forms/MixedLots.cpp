@@ -94,8 +94,10 @@ namespace winrt::FishBalanceWinUI::implementation
     }
 
     // Mixed lots have no unusual-price check, so a mark left from an older file or an earlier name goes.
+    // v0.26.2: neither do handling-fee and distributed lines, so a mark on one of those (older file) goes too.
     void MainWindow::ClearMixedLotPriceFlags()
     {
+        ClearExemptLinePriceFlags(m_entries);
         for (Entry& e : m_entries)
             if (e.priceFlagged && MixedLotHas(m_mixed, e.product))
                 e.priceFlagged = false;

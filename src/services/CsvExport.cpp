@@ -2,6 +2,8 @@
 #include "CsvExport.h"
 
 #include <algorithm>
+#include <cwchar>
+#include <cwctype>
 #include <initializer_list>
 #include <iomanip>
 #include <map>
@@ -9,6 +11,7 @@
 #include <vector>
 
 #include "../data/FishBalanceWin32IO.h"
+#include "../core/ReportSheets.h" // v0.26.4: Excel workbook export
 
 // CsvField() lives in FishBalanceCore.h (unchanged logic).
 
@@ -96,4 +99,28 @@ bool ExportToCsv(const std::wstring& path, const std::vector<Entry>& entries, st
     }
 
     return WriteFileAtomicUtf8(path, content, outError);
+}
+
+// v0.26.4: one workbook, one sheet per report (built and unit tested in src/core/ReportSheets.h).
+bool ExportToXlsx(const std::wstring& path, const std::vector<Entry>& entries, std::wstring* outError) {
+    return WriteFileAtomicUtf8(path, xlsx::BuildWorkbook(BuildReportSheets(entries)), outError);
+}
+
+static bool EndsWithNoCase(const std::wstring& s, const wchar_t* tail) {
+    const size_t n = wcslen(tail);
+    if (s.size() < n) return false;
+    for (size_t i = 0; i < n; i++)
+        if (towlower(s[s.size() - n + i]) != towlower(tail[i])) return false;
+    return true;
+}
+
+bool ExportReports(const std::wstring& path, const std::vector<Entry>& entries, std::wstring* outError) {
+    return EndsWithNoCase(path, L".csv") ? ExportToCsv(path, entries, outError) : ExportToXlsx(path, entries, outError);
+}
+
+std::wstring ExportPathWithExtension(const std::wstring& path, unsigned filterIndex) {
+    const size_t slash = path.find_last_of(L"\\/");
+    const size_t dot = path.find_last_of(L'.');
+    if (dot != std::wstring::npos && (slash == std::wstring::npos || dot > slash)) return path; // the user typed an extension
+    return path + (filterIndex == 2 ? L".csv" : L".xlsx");
 }

@@ -48,6 +48,9 @@ namespace winrt::FishBalanceWinUI::implementation
             std::vector<Controls::RadioButton> keepRadios;
             UndoSnap undo;
 
+            Controls::TextBox findBox{ nullptr };          // v0.26.0: Find box (jumps to the first match, Enter = next)
+            Controls::TextBlock findInfo{ nullptr };
+            std::function<void(bool)> doFind;
             Controls::StackPanel header{ nullptr };
             Controls::ListView list{ nullptr };
             Controls::TextBlock dupLabel{ nullptr };
@@ -124,6 +127,16 @@ namespace winrt::FishBalanceWinUI::implementation
         kind.Spacing(16);
         kind.Children().Append(rbSupplier);
         kind.Children().Append(rbSpecies);
+        // v0.26.0: typing jumps to the first name containing the text (name or "also known as"); Enter goes to the next match.
+        st->findBox = Controls::TextBox();
+        st->findBox.PlaceholderText(L"Find a name...");
+        st->findBox.Width(220);
+        st->findBox.MaxLength(255);
+        st->findInfo = Controls::TextBlock();
+        st->findInfo.Opacity(0.8);
+        st->findInfo.VerticalAlignment(VerticalAlignment::Center);
+        kind.Children().Append(st->findBox);
+        kind.Children().Append(st->findInfo);
 
         st->dupLabel = Controls::TextBlock();
         st->dupLabel.TextWrapping(TextWrapping::Wrap);
@@ -709,6 +722,24 @@ namespace winrt::FishBalanceWinUI::implementation
             st->executeMerge(names, names[keep], false, alsoList);
         };
 
+        // Find: nothing is hidden or rebuilt, so ticks chosen for a merge survive while finding the next name.
+        st->doFind = [st](bool next) {
+            const std::wstring typed(st->findBox.Text());
+            std::vector<std::wstring> names, aliases;
+            for (const Row& r : st->rows)
+            {
+                names.push_back(r.name);
+                aliases.push_back(r.aliases);
+            }
+            const name_find::Hits hits = name_find::FindHits(names, aliases, typed);
+            st->findInfo.Text(hstring{ name_find::InfoText(typed, hits) });
+            const int target = name_find::PickTarget(hits, next, st->list.SelectedIndex());
+            if (target < 0)
+                return;
+            st->list.SelectedIndex(target);
+            st->list.ScrollIntoView(st->list.Items().GetAt(static_cast<uint32_t>(target)));
+        };
+
         st->doTickDuplicates = [st]() {
             st->populating = true; // the Checked handlers must not each refresh the whole window
             for (size_t i = 0; i < st->rows.size() && i < st->checks.size(); ++i)
@@ -977,13 +1008,23 @@ namespace winrt::FishBalanceWinUI::implementation
         };
 
         // ---- wiring -------------------------------------------------------------------------------------------
+        st->findBox.TextChanged([st](auto&&, auto&&) { st->doFind(false); });
+        st->findBox.PreviewKeyDown([st](Windows::Foundation::IInspectable const&, Input::KeyRoutedEventArgs const& e) {
+            if (e.Key() == Windows::System::VirtualKey::Enter)
+            {
+                st->doFind(true);
+                e.Handled(true); // not the dialog's default (Close) button
+            }
+        });
         rbSupplier.Checked([st](auto&&, auto&&) {
             st->isSupplier = true;
+            st->findBox.Text(L""); // a different list: start the Find box afresh
             st->populate(std::wstring());
             st->setStatus(L"");
         });
         rbSpecies.Checked([st](auto&&, auto&&) {
             st->isSupplier = false;
+            st->findBox.Text(L"");
             st->populate(std::wstring());
             st->setStatus(L"");
         });
@@ -1010,6 +1051,7 @@ namespace winrt::FishBalanceWinUI::implementation
         st->populate(std::wstring());
 
         Controls::ContentDialog dlg;
+        dlg.Opened([st](auto&&, auto&&) { st->findBox.Focus(FocusState::Programmatic); }); // v0.26.0: just start typing a name
         dlg.XamlRoot(RootGrid().XamlRoot());
         dlg.Title(box_value(L"Manage Supplier / Species Names"));
         // Scrolls when the window is short (laptop): the merge options used to be cut off with no way to reach them.
@@ -1028,6 +1070,7 @@ namespace winrt::FishBalanceWinUI::implementation
         // Break the State <-> lambda reference cycles.
         st->buildRows = nullptr;
         st->populate = nullptr;
+        st->doFind = nullptr;
         st->refresh = nullptr;
         st->updateRename = nullptr;
         st->takeSnapshot = nullptr;

@@ -514,7 +514,7 @@ All of these work on ONE PC with a test central folder (`C:\Temp\central`, set i
 - [ ] W+U, mixed lots: make a new mixed lot (type a new species such as `test rock x` and choose Mixed lot, or Manage Names > Make mixed lot). `C:\Temp\central\shared\mixedlots.txt` now has it. Remove it again.
 - [ ] W+U, the real share: set the Lenovo's central folder to `\\TAILSCALE IP\fbm`, File > Sync Name Lists...: `\\TAILSCALE IP\fbm\shared` now has `names.txt` and `mixedlots.txt`. Then switch Tailscale off (or the Linux Dell): the menu item says it could not be reached (automatic syncs at start-up are silent by design). Start-up was too slow with Tailscale off in 0.25.49; see the 0.25.50 checks.
 
-## 0.25.50 to 0.25.58 checks (start-up speed away from the share, sync pause)
+## 0.25.50 to 0.25.59 checks (start-up speed away from the share, sync pause)
 
 Run `run_tests.bat` first: 414 unit tests passing and the Windows integration section passing (one new test about giving up on a network path). Status bar shows 0.25.52 (0.25.53: see the two extra checks below).
 
@@ -532,3 +532,78 @@ Run `run_tests.bat` first: 414 unit tests passing and the Windows integration se
 - [ ] W+U (0.25.56): print or save to PDF once (Microsoft Print to PDF): same layout as the preview, the text is bigger than before, page count is sensible.
 - [ ] U (0.25.57): Print Preview dialog is much wider and taller than the old 550 px: with the window maximised the page fills most of the window height and is easy to read; Next / Previous / Print... / Close work. Make the window small and open it again: nothing is cut off. The other dialogs (Settings, Finalise Day, Manage Names prompts) look the same as before.
 - [ ] U (0.25.58): Print Preview heading is small (one line, about the size of a menu label) and the page starts close under it and is bigger than before. Nothing is cut off with the window maximised or small.
+- [ ] W (0.25.59): open Manage Supplier / Species Names and press Esc straight away: it closes. Open it again, click Species / Suppliers, a name, Rename, Merge ticked, Remove from list, Undo (the buttons, one at a time) and press Esc after each: it closes every time. Open the "Also known as" drop-down and press Esc: the list closes first, the window stays; Esc again closes the window. Typing in the Name or Email box and pressing Esc still closes it.
+
+## 0.25.60 checks (Saved time, PC name, newer-copy warning)
+
+Run `run_tests.bat` first: 418 unit tests passing and the Windows integration section passing (five new "open check" tests). Do the earlier unticked 0.25.50 to 0.25.59 checks in the same sitting.
+
+- [ ] W+U: the title bar reads `Fish Balance Manager - <file>  -  <this PC's name>` (for example `... - OFFICE-PC1`). With no file it reads `(unsaved)  -  <PC name>`.
+- [ ] W+U: save a file, then look at the status bar: `File: <name>  (saved <date> <time>)`, the time being now. Save again a minute later: the time moves on. Open a different file: its own saved time is shown. A brand-new unsaved sheet shows no saved time.
+- [ ] W+U: a file in the OneDrive handover folder (a local path) shows the saved time too.
+- [ ] W+U: no warning in the ordinary cases: open yesterday's file while working on today (different day) - no warning. Open a file you just saved - no warning. Open the file that is already open - no warning.
+- [ ] W+U, the newer copy: (1) enter a few rows for a day and Save As `handover.fbd` somewhere. (2) Add one more row (so this PC's sheet is newer than `handover.fbd`) and wait for autosave (a minute) or press Save As to a different name. (3) Open `handover.fbd` again: the app asks "This PC has a newer copy of <day>" with this PC's saved time and the file's saved time. Answer No: nothing changes. Open it again, answer Yes: it opens.
+- [ ] W+U, the finalised record: finalise a test day, then open an older, unfinalised copy of the same day you saved earlier: the warning says the finalised record on this PC is newer. (Move that test day out of history afterwards.)
+- [ ] W+U: Recent Files uses the same check (open the same file from File > Recent Files).
+
+## 0.26.0 checks (Find box in Manage Names)
+
+Run `run_tests.bat` first: 426 unit tests passing. The 0.25.60 checks above are still open - do them in the same sitting.
+
+- [ ] W+U: open Tools > Manage Supplier / Species Names: the cursor is already in the Find box. Choose Species and type `gum`: the list jumps to "Gummy Shark" (or the first species starting with it) and scrolls it into view, the Name box below shows it, and the note says how many matches.
+- [ ] W+U: type something that is only part of a name in the middle (for example `whit` when you have King George Whiting and Sand Whiting): it selects the first one that STARTS with it if there is one, otherwise the first that contains it. Press Enter: it moves to the next match; at the last match Enter wraps to the first. The note shows "N matches (Enter = next)".
+- [ ] W+U: type an alias (an "also known as" spelling): it finds the name that has that alias. Type nonsense: the note says "No match" and the selection does not move.
+- [ ] W+U: Merge still works with Find: tick one name, type to find a second name far down the list, tick it, press "Merge ticked...": both are in the merge (the first tick was not lost while finding).
+- [ ] W+U: switch between Suppliers and Species: the Find box is cleared. Rename / Remove from list / Make mixed lot still work on the name Find selected.
+- [ ] W: with text in the Find box press Esc: the text clears and the window stays open; Esc again closes the window. Enter in the Find box goes to the next match (no beep, the window does not close).
+- [ ] U: Enter in the Find box goes to the next match and does NOT close the dialog.
+
+## 0.26.1 checks (WinUI Print Preview as a full-window panel)
+
+- [ ] U: File > Print Preview (or the Print Preview button): a panel covers the whole window, with "Print Preview - Breakdown Report" at top left, Previous / Page 1 of N / Next in the middle, and Print... / Close at top right. The page is much wider than before and prices are easy to read.
+- [ ] U: scroll with the mouse wheel / scroll bar: the page scrolls up and down. Next moves to page 2 and starts at its top; Previous goes back.
+- [ ] U: make the window narrower and wider, then reopen: the page follows the width and nothing is cut off at the sides.
+- [ ] U: Esc closes the preview and the sheet underneath is as it was. Close does the same.
+- [ ] U: Print... closes the preview and opens the Windows Print dialog (choose Microsoft Print to PDF): the PDF matches the preview.
+- [ ] U: click Print Preview twice quickly: only one panel opens.
+- [ ] U: a report with more than the page cap (if you can make one) shows the red warning line under the bar.
+
+## 0.26.2 checks (fee and distributed lines skip the unusual-price warning)
+
+Run `run_tests.bat` first: 432 unit tests passing.
+
+- [ ] W+U: open the sheet where Mussels showed a Handling fee ($0.80) and a Distributed ($0.00) line with the warning marker: after opening, those two rows have no warning marker or red tint.
+- [ ] W+U: enter a Mussels sale line, then a $0.80 line and right-click > Mark as handling fee: its warning marker (if it had one) goes at once, and the other Mussels lines are not newly flagged.
+- [ ] W+U: enter a $0 line for a species: it becomes Distributed and is never flagged.
+- [ ] W+U: enter a clearly mistyped sale price (ten times the others, for a species with at least 4 other entries): it is still flagged.
+- [ ] W+U: Finalise Day with a handling-fee review ticking a holder line as a fee: afterwards that line is not flagged.
+
+## 0.26.3 checks (Print Preview Size box, WinUI)
+
+- [ ] U: Print Preview has a "Size" box at the top right, next to Print... and Close, showing 100%.
+- [ ] U: choose 50% and 75%: the page gets smaller and you see more of it. Choose 150% and 200%: the page gets bigger, the prices are easy to read, and you can scroll sideways as well as up and down.
+- [ ] U: change the size, then press Next / Previous: the size stays and the new page starts at its top.
+- [ ] U: change the size, then make the window wider or narrower: the page keeps the chosen percentage of the window width.
+- [ ] U: close and reopen Print Preview: it starts at 100% again. Print... and Esc / Close still work.
+
+## 0.26.4 checks (Excel export, printout styling)
+
+Run `run_tests.bat` first: 440 unit tests passing.
+
+- [ ] W+U: File > Export to Excel... (the menu item was "Export to CSV..."): the file type box offers Excel Workbook (*.xlsx) first and CSV File (*.csv) second. Save as `test.xlsx`.
+- [ ] W+U: open `test.xlsx` in Excel: four sheets along the bottom - Entries, Overview by Supplier, By Species, Breakdown - and nothing is all on one sheet. No "repair" or "corrupt" message.
+- [ ] W+U: Entries has every line (Date, Supplier, Species, Kgs, Price, Total, Notes). Click a Kgs or Total cell: it is a number (the status bar shows a SUM when you select a column), not text.
+- [ ] W+U: Overview by Supplier and By Species totals match the screens. Breakdown: each supplier's SUPPLIER TOTAL row is bold and shaded, species total rows are plain, GRAND TOTAL at the bottom matches the app.
+- [ ] W+U: the header row of each sheet is bold and stays in view when you scroll down.
+- [ ] W+U: put a note starting with `=` (for example `=1+1`) on an entry and export: it shows as text in Excel, not 2.
+- [ ] W+U: export again with the CSV File type (or a name ending .csv): the old single CSV file is still written and opens in Excel.
+- [ ] W+U: type a file name with no extension and pick Excel: it saves as .xlsx. Replace an existing file: you are asked first.
+- [ ] W+U: Print Preview of the Breakdown report: a supplier's Total row has a light blue-grey band, bold text and a thick dark line underneath; species totals are NOT bold; the supplier's name in the left column is bold. Suppliers are clearly separated.
+- [ ] W+U: the PDF (Microsoft Print to PDF) and a real print look the same as the preview, and the GRAND TOTAL line at the end still looks right (no stray lines or gaps). Check a supplier whose rows run across a page break.
+
+## 0.26.5 checks (printout lines, Win32 About)
+
+- [ ] W+U: Print Preview of the Breakdown report: a supplier's Total row is bold with a thin black line under it and NO coloured band; species totals are plain (not bold); the supplier's name in the left column is bold; the line between suppliers is thin, not heavy.
+- [ ] W+U: the PDF / a real print looks the same, including the GRAND TOTAL line at the end and a supplier that runs across a page break.
+- [ ] W: Help > About: short, grouped under headings, easy to read, fits on screen without a long scroll; the version is in the title bar.
+- [ ] W+U: Export to Excel still has the blue-grey shading on the supplier total rows (only the printout lost its band).

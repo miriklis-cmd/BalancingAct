@@ -94,7 +94,7 @@
                 <MenuFlyoutItem Text="Sync Name Lists with Central Folder" Click="SyncNameLists_Click" />
                 <MenuFlyoutSubItem x:Name="RecentMenu" Text="Recent Files" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem Text="Export to CSV..." Click="ExportCsv_Click" />
+                <MenuFlyoutItem Text="Export to Excel..." Click="ExportCsv_Click" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Print Preview..." Click="PrintPreview_Click" />
                 <MenuFlyoutItem Text="Print Breakdown..." Click="Print_Click">

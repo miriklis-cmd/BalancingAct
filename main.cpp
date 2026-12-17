@@ -76,6 +76,7 @@
 #include "src/data/Storage.h"
 #include "src/data/AutosaveShared.h" // v0.18.0: who owns autosave.fbd when both apps are open
 #include "src/data/Backups.h"
+#include "src/data/OpenCheck.h" // v0.25.60: "Saved <time>", PC name in the title bar, newer-copy warning at Open
 #include "src/data/CentralCopy.h" // v0.25.45: copy finalized days to the central folder on the Linux Dell
 #include "src/services/CsvExport.h"
 #include "src/services/Email.h"
@@ -174,6 +175,9 @@ void UpdateTitle() {
     }
 
     std::wstring title = L"Fish Balance Manager - " + name;
+    // v0.25.60: which PC this is (the HP or the Lenovo), so a sheet passed between them is never confused.
+    const std::wstring pcName = open_check::ComputerNameShort();
+    if (!pcName.empty()) title += L"  -  " + pcName;
     if (IsPortableMode()) title += L"   [PORTABLE TEST COPY - data in the \"data\" folder beside the exe]";
     if (g_hMainWnd) SetWindowTextW(g_hMainWnd, title.c_str());
 
@@ -187,6 +191,10 @@ void UpdateTitle() {
         std::wstring fileText = g_finalizedDate.empty()
             ? (L"File: " + name)
             : (L"FINALISED (" + g_finalizedDate + L") - File: " + name);
+        // v0.25.60: when the file was last saved, read from the file itself (nothing is added to the file). Not shown for a
+        // file on a network share (see SavedStamp).
+        const std::wstring savedStamp = open_check::SavedStamp(g_currentFile);
+        if (!savedStamp.empty()) fileText += L"  (saved " + savedStamp + L")";
         SendMessageW(hStatusBar, SB_SETTEXT, 1, (LPARAM)fileText.c_str());
     }
 }
@@ -387,6 +395,7 @@ bool LoadFromFile(const std::wstring& path, std::wstring* outError = nullptr) {
     g_lastLoadHasSourceFile = result.hasSourceFile;
 
     g_entries = result.entries;
+    ClearExemptLinePriceFlags(g_entries); // v0.26.2: no price warning on handling-fee / distributed lines
     SetCurrentBook(result.draftBook, result.draftBookType); // v0.12.0
     g_allowMixedDatesThisSession = false; // a different sheet - ask again if its dates get mixed
     g_emailedThisSheet = false;
@@ -629,6 +638,7 @@ static int MoveSelectedRowsToBook(const std::wstring& name, wchar_t type) {
 // History); no total, balance or report changes. A $0 row is Distributed automatically and is left alone. Returns rows changed.
 static int MarkSelectedRowsLineType(LineType type) {
     int changed = 0, skipped = 0;
+    std::vector<std::wstring> changedProducts;
     for (int row = ListView_GetNextItem(hListEntries, -1, LVNI_SELECTED); row >= 0;
          row = ListView_GetNextItem(hListEntries, row, LVNI_SELECTED)) {
         if (row >= (int)g_filteredIndices.size()) continue;
@@ -639,7 +649,9 @@ static int MarkSelectedRowsLineType(LineType type) {
         if (e.lineType == type) continue;
         e.lineType = type;
         changed++;
+        changedProducts.push_back(e.product);
     }
+    for (const std::wstring& p : changedProducts) ReevaluateOutlierFlagsForSpecies(g_entries, p); // v0.26.2: a fee line leaves its species' baseline
     if (changed > 0) {
         g_dirty = true;
         RefreshAll();
@@ -1317,6 +1329,13 @@ void DoFileNew() {
 // the file" - now one shared function so they cannot drift apart again.
 // discardPhrase completes "Discard the current data and ...?"; errLead starts the failure message.
 static void OpenNamedFile(const std::wstring& path, const wchar_t* discardPhrase, const wchar_t* errLead) {
+    // v0.25.60: before anything is touched - does this PC hold a NEWER copy of the same day than the file being opened?
+    {
+        const open_check::NewerCopyResult nc = open_check::CheckForNewerLocalCopy(path, g_currentFile, AutosavePath(), { HistoryDir() });
+        if (nc.newer && MessageBoxW(g_hMainWnd, open_check::WarningText(nc).c_str(), L"Newer Copy On This PC",
+                                    MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+            return;
+    }
     if (!ConfirmDiscardCurrentData(discardPhrase)) return;
     // v0.9.28: take an unconditional backup snapshot of whatever is about
     // to be discarded, before LoadFromFile overwrites g_entries in memory.
@@ -1892,19 +1911,19 @@ void DoFinalizeDay() {
 // CsvField() now lives in FishBalanceCore.h (unchanged logic).
 
 void DoExportCsv() {
+    // v0.26.4: an Excel workbook with one sheet per report (the CSV file is still offered in the file type box).
     wchar_t file[MAX_PATH] = L"";
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = g_hMainWnd;
-    ofn.lpstrFilter = L"CSV Files (*.csv)\0*.csv\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFilter = L"Excel Workbook (*.xlsx)\0*.xlsx\0CSV File (*.csv)\0*.csv\0";
     ofn.lpstrFile = file;
     ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrDefExt = L"csv";
     ofn.Flags = OFN_OVERWRITEPROMPT;
     if (GetSaveFileNameW(&ofn)) {
         std::wstring err;
-        if (ExportToCsv(file, g_entries, &err))
-            MessageBoxW(g_hMainWnd, L"Exported. This file opens directly in Excel.", L"Export to CSV", MB_OK | MB_ICONINFORMATION);
+        if (ExportReports(ExportPathWithExtension(file, ofn.nFilterIndex), g_entries, &err))
+            MessageBoxW(g_hMainWnd, L"Exported. The file opens directly in Excel.", L"Export to Excel", MB_OK | MB_ICONINFORMATION);
         else
             MessageBoxW(g_hMainWnd, (L"Could not export the file: " + err).c_str(), L"Error", MB_OK | MB_ICONERROR);
     }
@@ -1913,53 +1932,32 @@ void DoExportCsv() {
 void DoAbout() {
     std::wstring title = std::wstring(L"About Fish Balance Manager - v") + APP_VERSION;
     MessageBoxW(g_hMainWnd,
-        L"Fish Balance Manager\n\n"
+        L"Fish Balance Manager\n"
         L"A native replacement for the BALANCE_PivotTable spreadsheet.\n\n"
-        L"1. Enter each delivery on the Data Entry tab and fill in the Debtor/Cash "
-        L"figures from the books to check they balance.\n"
-        L"2. See a $ total per supplier on the Total Overview tab.\n"
-        L"3. See a supplier -> species -> price breakdown with weights on the Breakdown tab.\n"
-        L"4. See Kgs/$ totals per species, plus average/highest/lowest price, on the By Species tab.\n\n"
-        L"Tip: on the Data Entry tab, use Tab to move between fields and press Enter after "
-        L"Price (or Notes) to add the row and jump straight back to Supplier - handy for entering "
-        L"a batch of deliveries quickly. The Date defaults to today; Notes is optional.\n\n"
-        L"'Duplicate Last Entry' pre-fills the form from the most recent row and jumps to Kgs - "
-        L"handy when the same supplier/species comes up again with just a different weight or price.\n\n"
-        L"To fix a mistake: double-click a row (or select it and click 'Edit Selected Row') to "
-        L"load it back into the form, correct it, then click 'Update Entry'. Click "
-        L"'Clear / Cancel Edit' to abandon an edit without saving it.\n\n"
-        L"Use 'Print Preview...' on the Breakdown tab (or File menu) to see exactly how the report "
-        L"will look before printing, with Next/Previous page navigation. Click 'Print...' from there, "
-        L"or use File > Print Breakdown... directly, to print the report. Choose the 'Microsoft Print "
-        L"to PDF' printer in that dialog to save it as a PDF file instead.\n\n"
-        L"Data is auto-saved in C:\\BalancingAct\\data as autosave.fbd, and the title bar shows which named "
-        L"file (if any) is currently open. Use File > Save As... to keep a permanent copy you can "
-        L"refer back to later, and File > Open... to load it again (File > Recent Files remembers "
-        L"your last few).\n\n"
-        L"A timestamped backup snapshot is also kept automatically (roughly every 3 minutes, every "
-        L"time you use File > Save, and every time you switch files via File > Open, Recent Files, "
-        L"or Restore from Backup) in a 'backups' folder next to the .exe, in case something gets "
-        L"overwritten by mistake. Use File > Restore from Backup... to browse and load one - the "
-        L"last 50 are kept.\n\n"
-        L"Use the Filter box above the entries list to find rows quickly, or click a column header "
-        L"to sort by it (click again to reverse). Deleting a row asks for confirmation, and "
-        L"Edit > Undo Delete brings back the last one you removed.\n\n"
-        L"An unusually high or low price gets a warning marker and red tint in the list automatically "
-        L"(no popup while entering) - double-click a flagged row to review it, or right-click it to "
-        L"clear the flag without reviewing.\n\n"
-        L"Once a day's Debtor + Cash balances exactly, use 'Finalise Day' (Data Entry tab) to lock it "
-        L"in - this writes a permanent copy to a 'history' folder next to the .exe and disables "
-        L"further edits until you use 'Un-finalise Day' to reopen it.\n\n"
-        L"If the same supplier or species ended up spelled two different ways, use "
-        L"Tools > Manage Supplier / Species Names... to merge them into one. That same window is "
-        L"also where you set each supplier's email address (select the supplier, no Species mode).\n\n"
-        L"File > Export to CSV... saves everything - entries, per-supplier and per-species totals, "
-        L"and the full breakdown - into one spreadsheet-ready file.\n\n"
-        L"Use 'Email All Suppliers...' (Breakdown tab or File menu) to open a pre-filled email for "
-        L"each supplier in your default email app, one at a time - you'll be asked to confirm "
-        L"before each one opens, so send or close the current draft before the next appears. "
-        L"Suppliers without a saved email address still get a draft, just with the To field left "
-        L"blank for you to fill in.",
+        L"THE FOUR TABS\n"
+        L"  1.  Data Entry - enter each delivery, and the Debtor / Cash figures from the books to check they balance.\n"
+        L"  2.  Total Overview - a $ total for each supplier.\n"
+        L"  3.  Breakdown - supplier > species > price, with weights.\n"
+        L"  4.  By Species - Kgs and $ per species, with average, highest and lowest price.\n\n"
+        L"ENTERING AND FIXING\n"
+        L"  Tab moves between fields; Enter after Price (or Notes) adds the row and returns to Supplier.\n"
+        L"  'Duplicate Last Entry' pre-fills the form from the latest row.\n"
+        L"  To fix a row, double-click it, correct it and click 'Update Entry' ('Clear / Cancel Edit' abandons the change).\n"
+        L"  Deleting asks first, and Edit > Undo Delete brings back the last one.\n"
+        L"  An unusual price gets a warning marker and red tint; double-click the row to review it, or right-click to clear the flag.\n"
+        L"  Filter box: find rows quickly. Click a column header to sort.\n\n"
+        L"PRINTING AND EXPORT\n"
+        L"  'Print Preview...' shows the report page by page; 'Print...' prints it (choose Microsoft Print to PDF for a PDF).\n"
+        L"  File > Export to Excel... writes one workbook with a sheet for each report (or a plain CSV file).\n"
+        L"  'Email All Suppliers...' opens one pre-filled email at a time for you to check and send.\n\n"
+        L"SAVING AND BACKUPS\n"
+        L"  Your work is saved automatically in C:\\BalancingAct\\data. The title bar shows the open file.\n"
+        L"  File > Save As... keeps a named copy; File > Open... and Recent Files load it again.\n"
+        L"  Backups are kept in a 'backups' folder next to the .exe (the last 50); File > Restore from Backup... loads one.\n"
+        L"  Once Debtor + Cash balance exactly, 'Finalise Day' locks the day and keeps a permanent copy in a 'history' folder; "
+        L"'Un-finalise Day' reopens it.\n\n"
+        L"NAMES\n"
+        L"  Tools > Manage Supplier / Species Names tidies the lists, merges spellings and holds each supplier's email address.",
         title.c_str(), MB_OK | MB_ICONINFORMATION);
 }
 
@@ -3004,7 +3002,7 @@ HWND CreateFishBalanceMainWindow(HINSTANCE hInstance, int nCmdShow) {
     AppendMenuW(g_hRecentMenu, MF_STRING | MF_GRAYED, 0, L"(none yet)");
     AppendMenuW(hFileMenu, MF_POPUP, (UINT_PTR)g_hRecentMenu, L"Recent Files");
     AppendMenuW(hFileMenu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(hFileMenu, MF_STRING, ID_FILE_EXPORT_CSV, L"&Export to CSV...");
+    AppendMenuW(hFileMenu, MF_STRING, ID_FILE_EXPORT_CSV, L"&Export to Excel...");
     AppendMenuW(hFileMenu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(hFileMenu, MF_STRING, ID_FILE_PRINT_PREVIEW, L"Print Pre&view...");
     AppendMenuW(hFileMenu, MF_STRING, ID_FILE_PRINT, L"&Print Breakdown...");
@@ -3109,6 +3107,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
                 continue;
             }
         }
+
+        // v0.25.59: Esc closes the Manage Names popup whichever control has the focus (it used to work from four controls only).
+        if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && ManageNamesHandleEscape(msg.hwnd)) continue;
 
         // v0.25.46: the Settings and Finalize Day windows are separate windows, so IsDialogMessage on the main window never
         // sees their keys. Give the one that is open (they disable the main window, so at most one is) its own dialog keys:

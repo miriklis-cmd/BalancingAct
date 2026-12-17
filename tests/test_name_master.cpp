@@ -348,6 +348,7 @@ TEST_CASE("AliasTargetOf finds a complete alias only v0.25.42") {
 }
 
 #include "../src/core/NameSyncLogic.h"
+#include "../src/core/NameFindLogic.h"
 
 TEST_SUITE("Shared name lists v0.25.49") {
     using namespace name_sync;
@@ -415,3 +416,73 @@ TEST_SUITE("Shared name lists v0.25.49") {
     }
 }
 
+TEST_SUITE("Find box in Manage Names v0.26.0") {
+    using namespace name_find;
+    static const std::vector<std::wstring> kNames = { L"Calamari", L"Catfish", L"Flathead", L"Gummy Shark", L"King George Whiting", L"Sand Whiting", L"Whiting" };
+    static const std::vector<std::wstring> kAliases = { L"", L"", L"Blk Flat, Dusky Flathead", L"", L"KG Whiting", L"", L"" };
+
+    TEST_CASE("Clean trims and lower-cases; blank means nothing to find") {
+        CHECK(Clean(L"  GuMmy ") == L"gummy");
+        CHECK(Clean(L"   ").empty());
+        CHECK(Clean(L"").empty());
+        CHECK(FindHits(kNames, kAliases, L"   ").all.empty());
+    }
+
+    TEST_CASE("matches are found anywhere in the name, ignoring case, in list order") {
+        const Hits h = FindHits(kNames, kAliases, L"whit");
+        REQUIRE(h.all.size() == 3);
+        CHECK(h.all[0] == 4); // King George Whiting
+        CHECK(h.all[1] == 5); // Sand Whiting
+        CHECK(h.all[2] == 6); // Whiting
+        CHECK(h.startsWith == 6); // only "Whiting" STARTS with it
+    }
+
+    TEST_CASE("typing selects the name that starts with the text in preference to one that only contains it") {
+        const Hits h = FindHits(kNames, kAliases, L"whiting");
+        CHECK(PickTarget(h, false, -1) == 6);
+        const Hits g = FindHits(kNames, kAliases, L"sha");
+        CHECK(PickTarget(g, false, -1) == 3);
+        const Hits c = FindHits(kNames, kAliases, L"ca"); // Calamari and Catfish both start with it: the first
+        CHECK(PickTarget(c, false, -1) == 0);
+    }
+
+    TEST_CASE("the text is also matched against the also-known-as spellings") {
+        const Hits h = FindHits(kNames, kAliases, L"blk fl");
+        REQUIRE(h.all.size() == 1);
+        CHECK(h.all[0] == 2);
+        CHECK(h.startsWith == -1); // matched through the alias, not the start of the name
+        CHECK(PickTarget(h, false, -1) == 2);
+        const Hits k = FindHits(kNames, kAliases, L"kg");
+        REQUIRE(k.all.size() == 1);
+        CHECK(k.all[0] == 4);
+    }
+
+    TEST_CASE("Enter goes to the next match and wraps round to the first") {
+        const Hits h = FindHits(kNames, kAliases, L"whit"); // rows 4, 5, 6
+        CHECK(PickTarget(h, true, 4) == 5);
+        CHECK(PickTarget(h, true, 5) == 6);
+        CHECK(PickTarget(h, true, 6) == 4); // wrapped
+        CHECK(PickTarget(h, true, -1) == 4); // nothing selected yet
+        CHECK(PickTarget(h, true, 0) == 4);  // selected row before the first match
+    }
+
+    TEST_CASE("no match selects nothing and says so") {
+        const Hits h = FindHits(kNames, kAliases, L"zzz");
+        CHECK(h.all.empty());
+        CHECK(PickTarget(h, false, 3) == -1);
+        CHECK(PickTarget(h, true, 3) == -1);
+        CHECK(InfoText(L"zzz", h) == L"No match");
+    }
+
+    TEST_CASE("the note beside the box") {
+        CHECK(InfoText(L"", FindHits(kNames, kAliases, L"")).empty());
+        CHECK(InfoText(L"gummy", FindHits(kNames, kAliases, L"gummy")) == L"1 match");
+        CHECK(InfoText(L"whit", FindHits(kNames, kAliases, L"whit")) == L"3 matches (Enter = next)");
+    }
+
+    TEST_CASE("aliases list shorter than names is tolerated") {
+        const Hits h = FindHits(kNames, std::vector<std::wstring>{}, L"flat");
+        REQUIRE(h.all.size() == 1);
+        CHECK(h.all[0] == 2);
+    }
+}

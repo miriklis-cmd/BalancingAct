@@ -38,6 +38,7 @@
 #include "../../src/core/FishBalanceCore.h"
 #include "../../src/data/FishBalanceWin32IO.h"
 #include "../../src/data/CentralCopy.h"
+#include "../../src/data/OpenCheck.h"
 #include "../../src/data/NameSync.h"
 
 namespace {
@@ -519,6 +520,114 @@ TEST_CASE("switching to a different central folder combines the lists, it never 
     CHECK(mine.find("Theirs") != std::string::npos); // and the other folder's name is added
     DeleteFileW((other.path + L"\\shared\\names.txt").c_str());
     RemoveDirectoryW((other.path + L"\\shared").c_str());
+}
+
+// ---- v0.25.60: Open-time safeguards (saved time, PC name, newer-copy warning) ----------------------------------------
+static void WriteSheetFile(const std::wstring& path, const std::vector<Entry>& entries, bool asAutosave, long long savedUnix) {
+    FbdSaveState st;
+    st.debtor = L"1000";
+    st.cash = L"500";
+    st.entries = entries;
+    st.includeSourceFile = asAutosave;
+    st.sourceFile = L"C:\\somewhere\\x.fbd";
+    std::wstring err;
+    REQUIRE(WriteFileAtomicUtf8(path, WToUtf8(BuildFbdText(st)), &err));
+    // stamp the file's last-write time
+    HANDLE h = CreateFileW(path.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(h != INVALID_HANDLE_VALUE);
+    ULARGE_INTEGER u;
+    u.QuadPart = static_cast<unsigned long long>(savedUnix + 11644473600LL) * 10000000ULL;
+    FILETIME ft;
+    ft.dwLowDateTime = u.LowPart;
+    ft.dwHighDateTime = u.HighPart;
+    REQUIRE(SetFileTime(h, nullptr, nullptr, &ft));
+    CloseHandle(h);
+}
+
+static Entry SheetEntry(const wchar_t* kgsPrice, const wchar_t* day) {
+    Entry e;
+    e.supplier = L"Corbin";
+    e.product = L"Catfish";
+    e.kgs = wcscmp(kgsPrice, L"a") == 0 ? 14.0 : 15.0;
+    e.price = 5.0;
+    e.date = day;
+    return e;
+}
+
+struct OpenCheckFixture {
+    TempDir dir;
+    std::wstring opened, autosave, historyDir, current;
+    OpenCheckFixture() {
+        opened = dir.path + L"\\handover.fbd";
+        autosave = dir.path + L"\\autosave.fbd";
+        historyDir = dir.path + L"\\history";
+        current = dir.path + L"\\current.fbd";
+        CreateDirectoryW(historyDir.c_str(), nullptr);
+    }
+    ~OpenCheckFixture() {
+        DeleteFileW(opened.c_str());
+        DeleteFileW(autosave.c_str());
+        DeleteFileW(current.c_str());
+        DeleteFileW((historyDir + L"\\2026-12-16.fbd").c_str());
+        RemoveDirectoryW(historyDir.c_str());
+    }
+    open_check::NewerCopyResult Check() { return open_check::CheckForNewerLocalCopy(opened, current, autosave, { historyDir }); }
+};
+
+TEST_CASE("open check: a newer, different autosave of the same day is flagged") {
+    OpenCheckFixture f;
+    WriteSheetFile(f.opened, { SheetEntry(L"a", L"2026-12-16") }, false, 1800000000);
+    WriteSheetFile(f.autosave, { SheetEntry(L"b", L"2026-12-16") }, true, 1800003600);
+    const auto r = f.Check();
+    CHECK(r.newer);
+    CHECK(r.day == L"2026-12-16");
+    CHECK(r.localSaved == 1800003600);
+    CHECK(r.openedSaved == 1800000000);
+    CHECK_FALSE(open_check::WarningText(r).empty());
+}
+
+TEST_CASE("open check: the same content (an autosave of the same sheet) is not flagged, nor is an older or other-day copy") {
+    OpenCheckFixture f;
+    WriteSheetFile(f.opened, { SheetEntry(L"a", L"2026-12-16") }, false, 1800000000);
+    WriteSheetFile(f.autosave, { SheetEntry(L"a", L"2026-12-16") }, true, 1800003600); // same entries, only the bookkeeping lines differ
+    CHECK_FALSE(f.Check().newer);
+    WriteSheetFile(f.autosave, { SheetEntry(L"b", L"2026-12-16") }, true, 1799990000); // different but OLDER
+    CHECK_FALSE(f.Check().newer);
+    WriteSheetFile(f.autosave, { SheetEntry(L"b", L"2026-12-17") }, true, 1800003600); // newer but another day
+    CHECK_FALSE(f.Check().newer);
+}
+
+TEST_CASE("open check: a finalised record of the day that is newer and different is flagged") {
+    OpenCheckFixture f;
+    WriteSheetFile(f.opened, { SheetEntry(L"a", L"2026-12-16") }, false, 1800000000);
+    WriteSheetFile(f.historyDir + L"\\2026-12-16.fbd", { SheetEntry(L"b", L"2026-12-16") }, false, 1800003600);
+    const auto r = f.Check();
+    CHECK(r.newer);
+    CHECK(r.what.find(L"finalised") != std::wstring::npos);
+}
+
+TEST_CASE("open check: opening the file that is already open is not checked against the autosave; no copies at all is fine") {
+    OpenCheckFixture f;
+    WriteSheetFile(f.opened, { SheetEntry(L"a", L"2026-12-16") }, false, 1800000000);
+    CHECK_FALSE(f.Check().newer); // nothing else exists
+    WriteSheetFile(f.autosave, { SheetEntry(L"b", L"2026-12-16") }, true, 1800003600);
+    f.current = f.opened; // the file being opened IS the current file
+    CHECK_FALSE(f.Check().newer);
+    // an unreadable opened file never warns
+    open_check::NewerCopyResult r = open_check::CheckForNewerLocalCopy(f.dir.path + L"\\missing.fbd", L"", f.autosave, { f.historyDir });
+    CHECK_FALSE(r.newer);
+}
+
+TEST_CASE("saved stamp and PC name") {
+    OpenCheckFixture f;
+    WriteSheetFile(f.opened, { SheetEntry(L"a", L"2026-12-16") }, false, 1800000000);
+    const std::wstring stamp = open_check::SavedStamp(f.opened);
+    CHECK_FALSE(stamp.empty());
+    CHECK((stamp.find(L" am") != std::wstring::npos || stamp.find(L" pm") != std::wstring::npos));
+    CHECK(open_check::SavedStamp(L"\\\\server\\share\\x.fbd").empty()); // a network path is not asked
+    CHECK(open_check::SavedStamp(L"").empty());
+    CHECK(open_check::FormatLocal(0).empty());
+    CHECK_FALSE(open_check::ComputerNameShort().empty());
 }
 
 } // TEST_SUITE

@@ -1169,7 +1169,6 @@ inline void ReevaluateOutlierFlagsForSpeciesOnDate(std::vector<Entry>& entries,
     }
 }
 
-
 // ---------------------------------------------------------------------------
 // v0.9.62: sheet-wide outlier baseline (replaces the same-date grouping in
 // the app; the date-scoped functions above are kept, unchanged and tested,
@@ -1190,12 +1189,19 @@ inline void ReevaluateOutlierFlagsForSpeciesOnDate(std::vector<Entry>& entries,
 // baseline below, and an empty baseline never flags anything (every caller, including Reevaluate..., goes through here).
 inline bool (*g_isOutlierExempt)(const std::wstring& product) = nullptr;
 
+// v0.26.2: a Handling fee line (a charge per kg, not a sale price) and a Distributed line ($0) are never "unusual", and they
+// must not count in the baseline the real sale lines are judged against. A $0 price is the same thing as Distributed.
+inline bool IsPriceCheckExemptLine(const Entry& e) {
+    return e.lineType == LineType::Fee || e.lineType == LineType::Distributed || e.price < 0.00005;
+}
+
 inline std::vector<double> GatherOtherPricesForSpecies(
         const std::vector<Entry>& entries, const std::wstring& product, int excludeIndex) {
     std::vector<double> prices;
     if (g_isOutlierExempt && g_isOutlierExempt(product)) return prices;
     for (size_t i = 0; i < entries.size(); i++) {
         if ((int)i == excludeIndex) continue;
+        if (IsPriceCheckExemptLine(entries[i])) continue; // v0.26.2: fee and distributed lines are not sale prices
         if (GroupKey(entries[i].product) == GroupKey(product)) prices.push_back(entries[i].price);
     }
     return prices;
@@ -1204,11 +1210,18 @@ inline std::vector<double> GatherOtherPricesForSpecies(
 inline void ReevaluateOutlierFlagsForSpecies(std::vector<Entry>& entries, const std::wstring& product) {
     for (size_t i = 0; i < entries.size(); i++) {
         if (GroupKey(entries[i].product) != GroupKey(product)) continue;
+        if (IsPriceCheckExemptLine(entries[i])) { entries[i].priceFlagged = false; continue; } // v0.26.2
         std::vector<double> baseline = GatherOtherPricesForSpecies(entries, product, (int)i);
         OutlierRange range;
         entries[i].priceFlagged = ComputeOutlierRange(baseline, range) &&
                                    (entries[i].price < range.low || entries[i].price > range.high);
     }
+}
+
+// v0.26.2: a sheet saved by an older version can carry the warning mark on fee / distributed lines. Called on load.
+inline void ClearExemptLinePriceFlags(std::vector<Entry>& entries) {
+    for (Entry& e : entries)
+        if (e.priceFlagged && IsPriceCheckExemptLine(e)) e.priceFlagged = false;
 }
 
 
@@ -1380,6 +1393,9 @@ inline int ApplyFinalizeLineTypes(std::vector<Entry>& entries, const std::vector
         else if (!IsHolderSupplier(e.supplier, holders)) e.lineType = LineType::Sale;
         else left++;
     }
+    // v0.26.2: fee and distributed lines carry no price warning, and no longer count in their species' baseline.
+    for (const Entry& e : entries)
+        if (e.lineType == LineType::Fee || e.lineType == LineType::Distributed) ReevaluateOutlierFlagsForSpecies(entries, e.product);
     return left;
 }
 

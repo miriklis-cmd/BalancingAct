@@ -656,6 +656,7 @@ TEST_SUITE("Entry date check at Finalize v0.25.44") {
 }
 
 #include "../src/core/CentralCopyLogic.h"
+#include "../src/core/OpenCheckLogic.h"
 
 TEST_SUITE("Central copy rules v0.25.45") {
     using namespace central_copy;
@@ -696,5 +697,137 @@ TEST_SUITE("Central copy rules v0.25.45") {
         CHECK(DayFromHistoryFileName(L"backup_2026.fbd").empty());
         CHECK(DayFromHistoryFileName(L"2026_12-06.fbd").empty());
         CHECK(DayFromHistoryFileName(L"").empty());
+    }
+}
+
+TEST_SUITE("Open-time safeguards v0.25.60") {
+    using namespace open_check;
+    static Entry MakeE(const wchar_t* sup, const wchar_t* prod, double kgs, double price, const wchar_t* date) {
+        Entry e; e.supplier = sup; e.product = prod; e.kgs = kgs; e.price = price; e.date = date; return e;
+    }
+    static SheetInfo Info(const wchar_t* day, const char* fp, long long saved) {
+        SheetInfo s; s.exists = true; s.day = day; s.fingerprint = fp; s.savedUnix = saved; return s;
+    }
+
+    TEST_CASE("SheetDay: the finalised day, else the newest entry date, else nothing") {
+        std::vector<Entry> v = { MakeE(L"A", L"x", 1, 1, L"2026-12-14"), MakeE(L"B", L"y", 1, 1, L"2026-12-16"), MakeE(L"C", L"z", 1, 1, L"2026-12-15") };
+        CHECK(SheetDay(v, L"") == L"2026-12-16");
+        CHECK(SheetDay(v, L"2026-12-10") == L"2026-12-10");
+        CHECK(SheetDay({}, L"").empty());
+        std::vector<Entry> undated = { MakeE(L"A", L"x", 1, 1, L"") };
+        CHECK(SheetDay(undated, L"").empty());
+    }
+
+    TEST_CASE("SheetFingerprint: same content is equal, any real change is different") {
+        std::vector<Entry> a = { MakeE(L"Corbin", L"Catfish", 14.0, 5.0, L"2026-12-16") };
+        std::vector<Entry> b = a;
+        CHECK(SheetFingerprint(a, L"100", L"50") == SheetFingerprint(b, L"100", L"50"));
+        CHECK(SheetFingerprint(a, L"100", L"50").size() == 16);
+        b[0].kgs = 14.5;
+        CHECK(SheetFingerprint(a, L"100", L"50") != SheetFingerprint(b, L"100", L"50"));
+        b = a; b[0].price = 5.5;
+        CHECK(SheetFingerprint(a, L"100", L"50") != SheetFingerprint(b, L"100", L"50"));
+        b = a; b[0].supplier = L"Corbin2";
+        CHECK(SheetFingerprint(a, L"100", L"50") != SheetFingerprint(b, L"100", L"50"));
+        CHECK(SheetFingerprint(a, L"100", L"50") != SheetFingerprint(a, L"101", L"50"));
+        CHECK(SheetFingerprint(a, L"100", L"50") != SheetFingerprint(a, L"100", L"51"));
+        b = a; b.push_back(MakeE(L"J Hale", L"Bream", 1, 1, L"2026-12-16"));
+        CHECK(SheetFingerprint(a, L"100", L"50") != SheetFingerprint(b, L"100", L"50"));
+        // "ab"+"c" must differ from "a"+"bc"
+        std::vector<Entry> p = { MakeE(L"ab", L"c", 1, 1, L"2026-12-16") }, q = { MakeE(L"a", L"bc", 1, 1, L"2026-12-16") };
+        CHECK(SheetFingerprint(p, L"", L"") != SheetFingerprint(q, L"", L""));
+    }
+
+    TEST_CASE("IsNewerCopy: only a same-day, different, later copy counts") {
+        const SheetInfo opened = Info(L"2026-12-16", "aaaa", 1000);
+        CHECK(IsNewerCopy(opened, Info(L"2026-12-16", "bbbb", 2000)));      // later and different -> warn
+        CHECK_FALSE(IsNewerCopy(opened, Info(L"2026-12-16", "aaaa", 2000))); // same content
+        CHECK_FALSE(IsNewerCopy(opened, Info(L"2026-12-16", "bbbb", 900)));  // local is OLDER
+        CHECK_FALSE(IsNewerCopy(opened, Info(L"2026-12-16", "bbbb", 1002))); // within the 2 s slack
+        CHECK(IsNewerCopy(opened, Info(L"2026-12-16", "bbbb", 1003)));
+        CHECK_FALSE(IsNewerCopy(opened, Info(L"2026-12-17", "bbbb", 2000))); // a different day
+        CHECK_FALSE(IsNewerCopy(opened, Info(L"", "bbbb", 2000)));           // local day unknown
+        CHECK_FALSE(IsNewerCopy(Info(L"", "aaaa", 1000), Info(L"2026-12-16", "bbbb", 2000))); // opened day unknown
+        SheetInfo missing; // exists = false
+        CHECK_FALSE(IsNewerCopy(opened, missing));
+        CHECK_FALSE(IsNewerCopy(missing, Info(L"2026-12-16", "bbbb", 2000)));
+        CHECK_FALSE(IsNewerCopy(opened, Info(L"2026-12-16", "bbbb", 0)));    // time unknown: never guess
+    }
+
+    TEST_CASE("DisplayDay") {
+        CHECK(DisplayDay(L"2026-12-16") == L"16/12/2026");
+        CHECK(DisplayDay(L"2026-01-05") == L"05/01/2026");
+        CHECK(DisplayDay(L"nonsense") == L"nonsense");
+        CHECK(DisplayDay(L"").empty());
+    }
+}
+
+TEST_SUITE("Fee and distributed lines skip the price check v0.26.2") {
+    static Entry Mk(const wchar_t* sup, double kgs, double price, LineType lt = LineType::Unset) {
+        Entry e; e.supplier = sup; e.product = L"Mussels"; e.date = L"2026-12-17"; e.kgs = kgs; e.price = price; e.lineType = lt;
+        return e;
+    }
+
+    TEST_CASE("a handling fee and a $0 distributed line are never flagged, and the sale lines stay unflagged") {
+        std::vector<Entry> v;
+        for (double p : {4.5, 4.6, 4.4, 4.5, 4.7}) v.push_back(Mk(L"Inlet Co", 100, p, LineType::Sale));
+        v.push_back(Mk(L"Inlet Co", 225, 0.80, LineType::Fee));
+        v.push_back(Mk(L"Inlet Co", 225, 0.0, LineType::Distributed));
+        for (Entry& e : v) e.priceFlagged = true; // as if left over from an older version
+        ReevaluateOutlierFlagsForSpecies(v, L"Mussels");
+        for (const Entry& e : v) CHECK_FALSE(e.priceFlagged);
+    }
+
+    TEST_CASE("fee and distributed prices are left out of the baseline for the sale lines") {
+        std::vector<Entry> v;
+        for (double p : {4.5, 4.6, 4.4, 4.5}) v.push_back(Mk(L"A", 100, p, LineType::Sale));
+        v.push_back(Mk(L"A", 100, 0.80, LineType::Fee));
+        v.push_back(Mk(L"A", 100, 0.0, LineType::Distributed));
+        const std::vector<double> base = GatherOtherPricesForSpecies(v, L"Mussels", -1);
+        CHECK(base.size() == 4);
+        for (double p : base) CHECK(p > 4.0);
+    }
+
+    TEST_CASE("a real mistyped sale price is still flagged") {
+        std::vector<Entry> v;
+        for (double p : {4.5, 4.6, 4.4, 4.5, 4.7}) v.push_back(Mk(L"A", 100, p, LineType::Sale));
+        v.push_back(Mk(L"A", 100, 45.0, LineType::Sale));
+        ReevaluateOutlierFlagsForSpecies(v, L"Mussels");
+        CHECK(v.back().priceFlagged);
+        CHECK_FALSE(v[0].priceFlagged);
+    }
+
+    TEST_CASE("marking a flagged sale line as a handling fee clears its flag once the species is re-checked") {
+        std::vector<Entry> v;
+        for (double p : {4.5, 4.6, 4.4, 4.5, 4.7}) v.push_back(Mk(L"A", 100, p, LineType::Sale));
+        v.push_back(Mk(L"Inlet Co", 225, 0.80, LineType::Sale));
+        ReevaluateOutlierFlagsForSpecies(v, L"Mussels");
+        CHECK(v.back().priceFlagged);
+        v.back().lineType = LineType::Fee;
+        ReevaluateOutlierFlagsForSpecies(v, L"Mussels");
+        CHECK_FALSE(v.back().priceFlagged);
+    }
+
+    TEST_CASE("ClearExemptLinePriceFlags clears old marks on fee and distributed lines only") {
+        std::vector<Entry> v;
+        v.push_back(Mk(L"A", 100, 45.0, LineType::Sale));
+        v.push_back(Mk(L"A", 225, 0.80, LineType::Fee));
+        v.push_back(Mk(L"A", 225, 0.0, LineType::Distributed));
+        for (Entry& e : v) e.priceFlagged = true;
+        ClearExemptLinePriceFlags(v);
+        CHECK(v[0].priceFlagged);
+        CHECK_FALSE(v[1].priceFlagged);
+        CHECK_FALSE(v[2].priceFlagged);
+    }
+
+    TEST_CASE("finalising a day re-checks the species after a line becomes a handling fee") {
+        std::vector<Entry> v;
+        for (double p : {4.5, 4.6, 4.4, 4.5, 4.7}) v.push_back(Mk(L"A", 100, p, LineType::Sale));
+        v.push_back(Mk(L"Inlet Co", 225, 0.80, LineType::Unset));
+        v.back().priceFlagged = true;
+        std::set<size_t> fee = { 5 };
+        ApplyFinalizeLineTypes(v, std::vector<std::wstring>{ L"Inlet Co" }, &fee);
+        CHECK(v.back().lineType == LineType::Fee);
+        CHECK_FALSE(v.back().priceFlagged);
     }
 }

@@ -19,6 +19,8 @@
 #include "src/services/Email.cpp"           // EmailSupplier / EmailSupplierWith (mailto: or .eml draft), TodayDateString - the Win32 app's own code
 #include "version.h"                           // APP_VERSION - the same number as the Win32 app (one shared version)
 #include "src/data/NameSync.h"                 // v0.25.49: shared name lists through the central folder (same code as the Win32 app)
+#include "src/core/NameFindLogic.h"            // v0.26.0: the Find box rules in Manage Names (same code as the Win32 app)
+#include "src/data/OpenCheck.h"               // v0.25.60: "Saved <time>", PC name in the title bar, newer-copy warning at Open (same code as the Win32 app)
 #include "src/data/CentralCopy.h"             // v0.25.45: copy finalized days to the central folder (same code as the Win32 app)
 #include "src/data/UserSettings.h"         // step 14: Tools > Settings values in settings.txt (same keys as the Win32 app)
 #include "src/services/GmailDraft.h"        // step 14: Gmail drafts. src/services/GmailDraft.cpp must be an item in the project (precompiled header: Not Using)
@@ -779,10 +781,16 @@ namespace winrt::FishBalanceWinUI::implementation
             const size_t pos = m_currentFile.find_last_of(L"\\/");
             name = (pos == std::wstring::npos) ? m_currentFile : m_currentFile.substr(pos + 1);
         }
-        this->Title(hstring{ L"Fish Balance Manager - " + name });
+        // v0.25.60: the PC name (HP or Lenovo) after the file name, same as the Win32 app.
+        const std::wstring pcName = open_check::ComputerNameShort();
+        this->Title(hstring{ L"Fish Balance Manager - " + name + (pcName.empty() ? L"" : L"  -  " + pcName) });
 
         std::wstring text = m_finalizedDate.empty() ? (L"File: " + name)
                                                     : (L"FINALISED (" + m_finalizedDate + L") - File: " + name);
+        // v0.25.60: when the file was last saved, read from the file itself (empty for a file on a network share).
+        const std::wstring savedStamp = open_check::SavedStamp(m_currentFile);
+        if (!savedStamp.empty())
+            text += L"  (saved " + savedStamp + L")";
         if (m_dirty)
             text += L"  (unsaved changes)";
         FileText().Text(hstring{ text });
@@ -857,6 +865,23 @@ namespace winrt::FishBalanceWinUI::implementation
     // changes unless the whole file is accepted.
     void MainWindow::OpenNamedFile(const std::wstring& path)
     {
+        // v0.25.60: does this PC hold a NEWER copy of the same day than the file being opened? (autosave, or a finalised
+        // record in the data folder's history, or in a history folder beside the current file or beside the opened file.)
+        {
+            std::vector<std::wstring> historyDirs{ autosave_shared::DataDir() + L"\\history" };
+            const std::wstring* files[] = { &m_currentFile, &path };
+            for (const std::wstring* f : files)
+            {
+                const size_t slash = f->find_last_of(L"\\/");
+                if (slash != std::wstring::npos)
+                    historyDirs.push_back(f->substr(0, slash) + L"\\history");
+            }
+            const open_check::NewerCopyResult nc = open_check::CheckForNewerLocalCopy(
+                path, m_currentFile, autosave_shared::DataDir() + L"\\autosave.fbd", historyDirs);
+            if (nc.newer && MessageBoxW(Hwnd(), open_check::WarningText(nc).c_str(), L"Newer Copy On This PC",
+                                        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+                return;
+        }
         LoadFbdFileResult res = LoadFbdFileContent(path);
         if (!res.ok)
         {
@@ -1366,6 +1391,7 @@ namespace winrt::FishBalanceWinUI::implementation
                 picked.push_back(m_shown[row]);
         }
         int changed = 0, skipped = 0;
+        std::vector<std::wstring> changedProducts;
         for (size_t idx : picked)
         {
             if (idx >= m_entries.size())
@@ -1376,7 +1402,10 @@ namespace winrt::FishBalanceWinUI::implementation
                 continue;
             e.lineType = type;
             ++changed;
+            changedProducts.push_back(e.product);
         }
+        for (const std::wstring& prod : changedProducts)
+            ReevaluateOutlierFlagsForSpecies(m_entries, prod); // v0.26.2: a fee line leaves its species' baseline
         if (changed > 0)
         {
             MarkDirty();
@@ -2703,7 +2732,7 @@ namespace winrt::FishBalanceWinUI::implementation
         autosave_shared::WriteSetting(dir, L"WUIMAX", wp.showCmd == SW_SHOWMAXIMIZED ? L"1" : L"0");
     }
 
-    // File > Export to CSV: the same file the Win32 app writes (entries plus every report), opens directly in Excel.
+    // File > Export to Excel (v0.26.4): the same workbook the Win32 app writes - Entries, Overview by Supplier, By Species and Breakdown on their own sheets.
     void MainWindow::ExportCsv_Click(Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         if (m_closed)
@@ -2712,15 +2741,15 @@ namespace winrt::FishBalanceWinUI::implementation
         OPENFILENAMEW ofn{};
         ofn.lStructSize = sizeof(ofn);
         ofn.hwndOwner = Hwnd();
-        ofn.lpstrFilter = L"CSV Files (*.csv)\0*.csv\0All Files (*.*)\0*.*\0";
+        ofn.lpstrFilter = L"Excel Workbook (*.xlsx)\0*.xlsx\0CSV File (*.csv)\0*.csv\0";
         ofn.lpstrFile = file;
         ofn.nMaxFile = MAX_PATH;
-        ofn.lpstrDefExt = L"csv";
         ofn.Flags = OFN_OVERWRITEPROMPT;
         if (!GetSaveFileNameW(&ofn))
             return;
         std::wstring err;
-        if (ExportToCsv(file, m_entries, &err))
+        // v0.26.4: an Excel workbook with one sheet per report (the CSV file is still offered in the file type box).
+        if (ExportReports(ExportPathWithExtension(file, ofn.nFilterIndex), m_entries, &err))
             SetStatus(L"Exported - the file opens directly in Excel.", false);
         else
             MessageBoxW(Hwnd(), (L"Could not export the file: " + err).c_str(), L"Export to CSV", MB_OK | MB_ICONERROR);
@@ -2746,7 +2775,7 @@ namespace winrt::FishBalanceWinUI::implementation
             L"To fix a mistake, double-click a row (or select it and click Edit Selected Row), correct it and click Update Entry. "
             L"Deleting a row asks first, and Edit > Undo Delete brings back the last one.\n\n"
             L"An unusually high or low price gets a warning marker automatically; double-click the row to review it, or right-click to clear the flag.\n\n"
-            L"Use File > Print Breakdown... (or Print Preview...) to print; choose Microsoft Print to PDF for a PDF. File > Export to CSV... writes everything for Excel.\n\n"
+            L"Use File > Print Breakdown... (or Print Preview...) to print; choose Microsoft Print to PDF for a PDF. File > Export to Excel... writes everything into one workbook, a sheet for each report.\n\n"
             L"Your work is saved automatically in C:\\BalancingAct\\data, and a rolling set of backups is kept there too. "
             L"Use File > Save As... to keep a named copy; File > Recent Files lists your last few. "
             L"Once Debtor + Cash balance exactly, Finalise Day locks the sheet.\n\n"
@@ -2871,7 +2900,7 @@ namespace winrt::FishBalanceWinUI::implementation
     }
 
     // Print preview: the report pages are drawn by the same RenderReportPages the Win32 app uses (at the capped
-    // preview resolution), then shown one at a time in a dialog. "Print..." closes the dialog and runs the job.
+    // preview resolution), then shown one at a time in a full-window panel (v0.26.1). "Print..." closes it and runs the job.
     winrt::fire_and_forget MainWindow::ShowPrintPreview()
     {
         auto strong = get_strong();
@@ -2902,6 +2931,10 @@ namespace winrt::FishBalanceWinUI::implementation
             std::vector<Media::Imaging::WriteableBitmap> pages;
             size_t index = 0;
             Controls::Image image{ nullptr };
+            Controls::ScrollViewer scroll{ nullptr };
+            Controls::ComboBox zoom{ nullptr };       // v0.26.3: Size 25% ... 200%
+            int zoomPct = 100;
+            std::function<void()> applySize;
             Controls::TextBlock label{ nullptr };
             Controls::Button prev{ nullptr };
             Controls::Button next{ nullptr };
@@ -2922,12 +2955,43 @@ namespace winrt::FishBalanceWinUI::implementation
         const bool pageCapHit = result.pageCapHit;
         FreeRenderedPages(result.pages); // the bitmaps above hold their own copy
 
-        // Keep the page as tall as fits in the window (the dialog adds a title, the page buttons and its own buttons).
-        // v0.25.54: was - 270; the dialog's own maximum size (548 x 756) is lifted below so the page can use the window.
-        const double imageHeight = (std::max)(300.0, RootGrid().ActualHeight() - 200.0); // v0.25.58: was 240 (the title is smaller now)
+        // v0.26.1: the preview is a panel over the whole window (not a ContentDialog, which WinUI keeps about 550 wide).
+        // The page is drawn as wide as the window allows and scrolls up and down; the buttons sit in a bar along the top.
+        if (FindNamedElement(RootGrid(), L"PrintPreviewOverlay"))
+            co_return; // already open
+        auto weak = get_weak();
+
         st->image = Controls::Image();
         st->image.Stretch(Media::Stretch::Uniform);
-        st->image.Height(imageHeight);
+        st->image.HorizontalAlignment(HorizontalAlignment::Center);
+        st->image.Margin(ThicknessHelper::FromLengths(0, 8, 0, 16));
+
+        st->scroll = Controls::ScrollViewer();
+        st->scroll.VerticalScrollBarVisibility(Controls::ScrollBarVisibility::Auto);
+        st->scroll.HorizontalScrollBarVisibility(Controls::ScrollBarVisibility::Auto); // a page bigger than the window scrolls sideways
+        st->scroll.Content(st->image);
+        // v0.26.3: 100% = the page fitted to the width of the window (at most 1500 px); the Size box makes it smaller or larger.
+        static const int kZoomPercents[] = { 25, 50, 75, 100, 125, 150, 200 };
+        st->applySize = [st]() {
+            if (!st->scroll || !st->image)
+                return; // the preview has been closed
+            const double fit = (std::max)(300.0, (std::min)(st->scroll.ActualWidth() - 48.0, 1500.0));
+            st->image.Width((std::max)(120.0, fit * st->zoomPct / 100.0));
+        };
+        st->scroll.SizeChanged([st](auto&&, auto&&) { if (st->applySize) st->applySize(); });
+        st->zoom = Controls::ComboBox();
+        for (int pct : kZoomPercents)
+            st->zoom.Items().Append(box_value(hstring{ std::to_wstring(pct) + L"%" }));
+        st->zoom.SelectedIndex(3); // 100%
+        st->zoom.SelectionChanged([st](auto&&, auto&&) {
+            const int i = st->zoom ? st->zoom.SelectedIndex() : -1;
+            if (i >= 0 && i < static_cast<int>(sizeof(kZoomPercents) / sizeof(kZoomPercents[0])))
+            {
+                st->zoomPct = kZoomPercents[i];
+                if (st->applySize)
+                    st->applySize();
+            }
+        });
 
         st->prev = Controls::Button();
         st->prev.Content(box_value(L"< Previous"));
@@ -2941,6 +3005,7 @@ namespace winrt::FishBalanceWinUI::implementation
             st->label.Text(hstring{ L"Page " + std::to_wstring(st->index + 1) + L" of " + std::to_wstring(st->pages.size()) });
             st->prev.IsEnabled(st->index > 0);
             st->next.IsEnabled(st->index + 1 < st->pages.size());
+            st->scroll.ChangeView(nullptr, 0.0, nullptr); // a new page starts at its top
         };
         st->prev.Click([st](auto&&, auto&&) {
             if (st->index > 0)
@@ -2954,6 +3019,12 @@ namespace winrt::FishBalanceWinUI::implementation
         });
         st->show();
 
+        Controls::TextBlock heading;
+        heading.Text(L"Print Preview - Breakdown Report");
+        heading.FontSize(15.0);
+        heading.FontWeight(Windows::UI::Text::FontWeights::SemiBold());
+        heading.VerticalAlignment(VerticalAlignment::Center);
+
         Controls::StackPanel nav;
         nav.Orientation(Controls::Orientation::Horizontal);
         nav.Spacing(12);
@@ -2962,51 +3033,107 @@ namespace winrt::FishBalanceWinUI::implementation
         nav.Children().Append(st->label);
         nav.Children().Append(st->next);
 
-        Controls::StackPanel panel;
-        panel.Spacing(8);
+        Controls::Button printBtn;
+        printBtn.Content(box_value(L"Print..."));
+        Controls::Button closeBtn;
+        closeBtn.Content(box_value(L"Close"));
+        closeBtn.Style(Application::Current().Resources().Lookup(box_value(L"AccentButtonStyle")).as<Style>());
+        Controls::StackPanel buttons;
+        buttons.Orientation(Controls::Orientation::Horizontal);
+        buttons.Spacing(8);
+        Controls::TextBlock sizeLabel;
+        sizeLabel.Text(L"Size");
+        sizeLabel.VerticalAlignment(VerticalAlignment::Center);
+        buttons.Children().Append(sizeLabel);
+        buttons.Children().Append(st->zoom);
+        buttons.Children().Append(printBtn);
+        buttons.Children().Append(closeBtn);
+
+        // The bar: heading on the left, page buttons in the middle, Print / Close on the right.
+        Controls::Grid bar;
+        bar.Padding(ThicknessHelper::FromLengths(16, 8, 16, 8));
+        for (int c = 0; c < 3; ++c)
+        {
+            Controls::ColumnDefinition cd;
+            cd.Width(c == 1 ? GridLength{ 1.0, GridUnitType::Star } : GridLength{ 0.0, GridUnitType::Auto });
+            bar.ColumnDefinitions().Append(cd);
+        }
+        Controls::Grid::SetColumn(heading, 0);
+        Controls::Grid::SetColumn(nav, 1);
+        Controls::Grid::SetColumn(buttons, 2);
+        bar.Children().Append(heading);
+        bar.Children().Append(nav);
+        bar.Children().Append(buttons);
+
+        Controls::Grid overlay;
+        overlay.Name(L"PrintPreviewOverlay");
+        overlay.Background(RootGrid().Background()); // opaque, so the sheet underneath is covered
+        overlay.IsTabStop(false);
+        for (int r = 0; r < 3; ++r)
+        {
+            Controls::RowDefinition rd;
+            rd.Height(r == 2 ? GridLength{ 1.0, GridUnitType::Star } : GridLength{ 0.0, GridUnitType::Auto });
+            overlay.RowDefinitions().Append(rd);
+        }
+        Controls::Grid::SetRow(bar, 0);
+        overlay.Children().Append(bar);
         if (pageCapHit)
         {
             Controls::TextBlock warn;
             warn.Text(hstring{ L"This report has more than " + std::to_wstring(kReportMaxPages) + L" pages. Only the first " +
                                std::to_wstring(kReportMaxPages) + L" are shown here and will print." });
             warn.TextWrapping(TextWrapping::Wrap);
+            warn.Margin(ThicknessHelper::FromLengths(16, 0, 16, 6));
             warn.Foreground(Media::SolidColorBrush{ Microsoft::UI::ColorHelper::FromArgb(255, 200, 0, 0) });
-            panel.Children().Append(warn);
+            Controls::Grid::SetRow(warn, 1);
+            overlay.Children().Append(warn);
         }
-        panel.Children().Append(st->image);
-        panel.Children().Append(nav);
+        Controls::Grid::SetRow(st->scroll, 2);
+        overlay.Children().Append(st->scroll);
+        Controls::Grid::SetRowSpan(overlay, 3); // covers the menu, tabs and status bar too
 
-        Controls::ContentDialog dlg;
-        dlg.XamlRoot(RootGrid().XamlRoot());
-        {
-            // v0.25.58: a small heading instead of the dialog's big default title, so the page gets the room.
-            Controls::TextBlock heading;
-            heading.Text(L"Print Preview - Breakdown Report");
-            heading.FontSize(15.0);
-            heading.FontWeight(Windows::UI::Text::FontWeights::SemiBold());
-            dlg.Title(heading);
-        }
-        // v0.25.54: a ContentDialog stops at 548 wide x 756 tall by default, which kept the page small in a big window.
-        dlg.Resources().Insert(box_value(L"ContentDialogMaxWidth"), box_value(1600.0));
-        dlg.Resources().Insert(box_value(L"ContentDialogMaxHeight"), box_value(4000.0));
-        // v0.25.57: that alone did not widen it (still 548), so also lift the limit on the dialog's own frame once it is open.
-        dlg.Loaded([](Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&) {
-            if (auto d = sender.try_as<DependencyObject>())
-                if (auto frame = FindNamedElement(d, L"BackgroundElement"))
-                {
-                    frame.MaxWidth(1600.0);
-                    frame.MaxHeight(4000.0);
-                }
+        const auto closeOverlay = [weak, overlay]() {
+            if (auto self = weak.get())
+            {
+                auto kids = self->RootGrid().Children();
+                uint32_t idx = 0;
+                if (kids.IndexOf(overlay, idx))
+                    kids.RemoveAt(idx);
+            }
+        };
+        // Closing lets go of the controls, which breaks the State <-> handler reference cycles.
+        const auto release = [st]() {
+            st->show = nullptr;
+            st->prev = nullptr;
+            st->next = nullptr;
+            st->label = nullptr;
+            st->image = nullptr;
+            st->scroll = nullptr;
+            st->zoom = nullptr;
+            st->applySize = nullptr;
+        };
+        closeBtn.Click([closeOverlay, release](auto&&, auto&&) {
+            closeOverlay();
+            release();
         });
-        dlg.Content(panel);
-        dlg.PrimaryButtonText(L"Print...");
-        dlg.CloseButtonText(L"Close");
-        dlg.DefaultButton(Controls::ContentDialogButton::Close);
-        const Controls::ContentDialogResult dr = co_await dlg.ShowAsync();
-        st->show = nullptr; // break the State <-> lambda reference cycle
-        if (m_closed || dr != Controls::ContentDialogResult::Primary)
-            co_return;
-        ShowPrintDialog();
+        printBtn.Click([closeOverlay, release, weak](auto&&, auto&&) {
+            closeOverlay();
+            release();
+            if (auto self = weak.get())
+                if (!self->m_closed)
+                    self->ShowPrintDialog();
+        });
+        overlay.KeyDown([closeOverlay, release](Windows::Foundation::IInspectable const&, Input::KeyRoutedEventArgs const& e) {
+            if (e.Key() == Windows::System::VirtualKey::Escape)
+            {
+                closeOverlay();
+                release();
+                e.Handled(true);
+            }
+        });
+        overlay.Loaded([closeBtn](auto&&, auto&&) { closeBtn.Focus(FocusState::Programmatic); });
+
+        RootGrid().Children().Append(overlay);
     }
     // Supplier -> email address view. Since v0.15.0 the addresses are stored on the supplier lines of names.txt
     // (S|name|date|email); this just refills the in-memory map from the loaded master list.

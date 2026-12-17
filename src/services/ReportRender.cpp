@@ -351,7 +351,9 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
 
     // supplierCol: text for the left (Supplier) column - a "<name> Total" or "GRAND TOTAL" label, or empty. When it is
     // empty and this is the first row of a supplier (or the first row of a page inside one), the supplier's name goes there.
-    auto drawRow = [&](const std::wstring& supplierCol, const std::wstring& species, const std::wstring& priceStr, double kgs, double amt, bool bold) {
+    // v0.26.4 (staff notes): `major` is a supplier's own Total row - bold, with a thin black line under it to close the supplier off
+    // from the next one. Species totals (minor) are plain, and the supplier's name stays bold, so each supplier's total stands out.
+    auto drawRow = [&](const std::wstring& supplierCol, const std::wstring& species, const std::wstring& priceStr, double kgs, double amt, bool bold, bool major) {
         if (failed || out.pageCapHit) return;
         ensureSpace(lineHeight);
         if (failed || out.pageCapHit) return; // page cap: drop remaining content cleanly rather than drawing past the page
@@ -372,6 +374,14 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
         TextOutW(curDC.get(), colTotalX, y, amtS.c_str(), (int)amtS.size());
         gridV(y, y + lineHeight, !supplierCol.empty()); // a "<name> Total" / GRAND TOTAL row has no Supplier|Species divider
         gridH(y + lineHeight - 1);
+        if (major) { // thin black line over the row's grey bottom border
+            UniquePen blackPen(CreatePen(PS_SOLID, 1, RGB(0, 0, 0)));
+            if (blackPen) {
+                ScopedSelect selBlack(curDC.get(), blackPen.get());
+                MoveToEx(curDC.get(), marginX - gridPad, y + lineHeight - 1, nullptr);
+                LineTo(curDC.get(), rightEdge, y + lineHeight - 1);
+            }
+        }
         y += lineHeight;
     };
 
@@ -398,13 +408,13 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
                 if (failed || out.pageCapHit) break;
                 for (auto& pl : pg.prices) {
                     if (failed || out.pageCapHit) break;
-                    drawRow(L"", pg.species, FormatMoney(pl.price), pl.kgs, pl.amt, false);
+                    drawRow(L"", pg.species, FormatMoney(pl.price), pl.kgs, pl.amt, false, false);
                 }
                 if (failed || out.pageCapHit) break;
-                drawRow(L"", pg.species + L" Total", L"", pg.totalKgs, pg.totalAmt, true);
+                drawRow(L"", pg.species + L" Total", L"", pg.totalKgs, pg.totalAmt, false, false); // v0.26.4: minor total, not bold
             }
             if (failed || out.pageCapHit) break;
-            drawRow(sg.supplier + L" Total", L"", L"", sg.totalKgs, sg.totalAmt, true);
+            drawRow(sg.supplier + L" Total", L"", L"", sg.totalKgs, sg.totalAmt, true, true); // v0.26.4: major total
             curSupplier.clear();
             needSupplierLabel = false;
             grandKgs += sg.totalKgs;
@@ -428,7 +438,7 @@ RenderReportResult RenderReportPages(const std::vector<Entry>& entries, int page
                 }
                 y += supplierGap / 2 + lineHeight / 2;
                 gridV(gtTop, y, true); // v0.25.25: same as the GRAND TOTAL row below it, so no stray Supplier|Species stub in the gap
-                drawRow(L"GRAND TOTAL", L"", L"", grandKgs, grandAmt, true);
+                drawRow(L"GRAND TOTAL", L"", L"", grandKgs, grandAmt, true, false);
             }
         }
     }

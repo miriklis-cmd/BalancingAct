@@ -4,8 +4,15 @@
 
 #include <string>
 
+#include "../PlatformWin.h" // HWND
+
 // Opens the popup (disables the main window until it closes).
 void OpenManageNamesWindow();
+
+// v0.25.59: Esc anywhere in the open popup closes it. Called by the message loop for a key message; returns true when it
+// closed the popup (the message is then not dispatched). Returns false when the popup is not open, the key is for another
+// window, or an alias drop-down is open (Esc then just closes the drop-down).
+bool ManageNamesHandleEscape(HWND target);
 
 // v0.13.0 entry-time name checks, called by CommitEntryForm (main.cpp) against the master lists (names.txt):
 //  - ResolveEntryNames: snaps to the list's spelling (case/spacing), corrects a remembered alias, and asks

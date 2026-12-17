@@ -24,6 +24,7 @@ enum {
     ID_MNG_EMAIL_EDIT, ID_MNG_EMAIL_SAVE, ID_MNG_DUP_TICK, ID_MNG_MERGE, ID_MNG_LISTBTN, ID_MNG_UNDO, // v0.13.0
     ID_MNG_ALIAS_EDIT, ID_MNG_ALIAS_ADD, ID_MNG_ALIAS_REMOVE, // v0.14.0
     ID_MNG_MIXED, // v0.25.36
+    ID_MNG_FIND_EDIT, // v0.26.0: the Find box in Manage Names
     // Print Preview popup window controls
     ID_PREVIEW_PREV = 500, ID_PREVIEW_NEXT, ID_PREVIEW_PRINT, ID_PREVIEW_CLOSE,
     // Finalize Day date-prompt popup window controls
