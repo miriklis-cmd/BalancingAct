@@ -1996,11 +1996,12 @@ void PrintBreakdownReport(HWND owner) {
 
 // v0.21.0: Gmail mode - one draft per supplier is created in Gmail (nothing is sent; no window opens per supplier,
 // so there is no one-at-a-time confirmation like the mailto/.eml paths need).
-static void DoEmailSuppliersGmail(const std::vector<SupplierGroup>& data, const std::map<std::wstring, EmailNotes>& notes) {
+static void DoEmailSuppliersGmail(const std::vector<SupplierGroup>& data, const std::map<std::wstring, EmailNotes>& notes,
+                                  const std::vector<std::wstring>& notEmailed) {
     std::vector<std::wstring> withoutEmail;
     for (auto& sg : data) {
         auto it = g_supplierEmails.find(sg.supplier);
-        if (it == g_supplierEmails.end() || it->second.empty()) withoutEmail.push_back(sg.supplier);
+        if (it == g_supplierEmails.end() || !HasEmailAddress(it->second)) withoutEmail.push_back(sg.supplier);
     }
     std::wstring msg = L"This will create " + std::to_wstring(data.size()) +
         (data.size() == 1 ? std::wstring(L" draft email") : std::wstring(L" draft emails")) +
@@ -2011,6 +2012,7 @@ static void DoEmailSuppliersGmail(const std::vector<SupplierGroup>& data, const 
         for (auto& s : withoutEmail) msg += L"  - " + s + L"\n";
         msg += L"\n";
     }
+    if (!notEmailed.empty()) msg += L"Not emailing (left out):\n" + BulletList(notEmailed) + L"\n"; // v0.27.0
     msg += L"Continue?";
     if (MessageBoxW(g_hMainWnd, msg.c_str(), L"Email Suppliers - Gmail", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
 
@@ -2073,15 +2075,27 @@ void DoEmailSuppliers() {
         return;
 
     // v0.24.0: optional per-supplier notes (NOT SOLD / UP / DOWN), asked for every time, starting blank.
+    // v0.27.0: the same screen has a "Don't email this supplier today" tick for each supplier, starting from the "Don't email"
+    // setting in Manage Names; the suppliers left ticked are left out below (for this run only).
     std::map<std::wstring, EmailNotes> notes;
-    if (ShowEmailNotesDialog(data, notes) == EmailNotesResult::Cancel) return;
+    std::set<std::wstring> dontEmailToday = DefaultDontEmailToday(data, g_supplierEmails);
+    if (ShowEmailNotesDialog(data, notes, dontEmailToday) == EmailNotesResult::Cancel) return;
+    std::vector<std::wstring> notEmailed;
+    for (const SupplierGroup& sg : data) if (dontEmailToday.count(sg.supplier)) notEmailed.push_back(sg.supplier);
+    data = SuppliersToEmail(data, dontEmailToday);
+    if (data.empty()) {
+        MessageBoxW(g_hMainWnd, (L"None of the suppliers on this sheet are being emailed:\n\n" + BulletList(notEmailed) +
+                                 L"\nUntick \"Don't email this supplier today\" on the notes screen (or clear \"Don't email\" in Manage Names) to email them.").c_str(),
+                    L"Email Suppliers", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
 
-    if (g_settings.emailMode == EmailMode::Gmail) { DoEmailSuppliersGmail(data, notes); return; }
+    if (g_settings.emailMode == EmailMode::Gmail) { DoEmailSuppliersGmail(data, notes, notEmailed); return; }
 
     std::vector<std::wstring> withoutEmail;
     for (auto& sg : data) {
         auto it = g_supplierEmails.find(sg.supplier);
-        if (it == g_supplierEmails.end() || it->second.empty()) withoutEmail.push_back(sg.supplier);
+        if (it == g_supplierEmails.end() || !HasEmailAddress(it->second)) withoutEmail.push_back(sg.supplier);
     }
 
     std::wstring msg = L"This will open " + std::to_wstring(data.size()) +
@@ -2095,6 +2109,7 @@ void DoEmailSuppliers() {
         for (auto& s : withoutEmail) msg += L"  - " + s + L"\n";
         msg += L"\n";
     }
+    if (!notEmailed.empty()) msg += L"Not emailing (left out):\n" + BulletList(notEmailed) + L"\n"; // v0.27.0
     msg += L"Continue?";
 
     if (MessageBoxW(g_hMainWnd, msg.c_str(), L"Email Suppliers", MB_YESNO | MB_ICONQUESTION) != IDYES) return;

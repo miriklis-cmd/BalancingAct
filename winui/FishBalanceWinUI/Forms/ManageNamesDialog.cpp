@@ -72,6 +72,7 @@ namespace winrt::FishBalanceWinUI::implementation
             Controls::Button mixedBtn{ nullptr };
             Controls::StackPanel emailPanel{ nullptr };
             Controls::TextBox emailBox{ nullptr };
+            Controls::CheckBox dontEmail{ nullptr };      // v0.27.0: "Don't email" (kept with the address in the supplier's email field)
             Controls::Button saveEmail{ nullptr };
             Controls::ComboBox aliasBox{ nullptr };
             Controls::Button aliasAdd{ nullptr };
@@ -241,8 +242,11 @@ namespace winrt::FishBalanceWinUI::implementation
         st->mixedPanel.Children().Append(st->mixedBtn);
 
         st->emailBox = Controls::TextBox();
-        st->emailBox.MaxLength(static_cast<int32_t>(kMaxSupplierSpeciesLength));
-        st->emailBox.Width(330);
+        st->emailBox.MaxLength(static_cast<int32_t>(kMaxEmailFieldLength));
+        st->emailBox.Width(300);
+        st->emailBox.PlaceholderText(L"one or more addresses, separated by commas");
+        st->dontEmail = Controls::CheckBox();
+        st->dontEmail.Content(box_value(L"Don't email"));
         st->saveEmail = Controls::Button();
         st->saveEmail.Content(box_value(L"Save Email"));
         st->emailPanel = Controls::StackPanel();
@@ -250,6 +254,7 @@ namespace winrt::FishBalanceWinUI::implementation
         st->emailPanel.Spacing(8);
         st->emailPanel.Children().Append(makeLabel(L"Email:"));
         st->emailPanel.Children().Append(st->emailBox);
+        st->emailPanel.Children().Append(st->dontEmail);
         st->emailPanel.Children().Append(st->saveEmail);
 
         st->aliasBox = Controls::ComboBox();
@@ -371,12 +376,19 @@ namespace winrt::FishBalanceWinUI::implementation
 
             st->settingText = true;
             st->nameBox.Text(hstring{ sel >= 0 ? st->rows[static_cast<size_t>(sel)].name : std::wstring() });
-            st->emailBox.Text(hstring{ sel >= 0 ? st->rows[static_cast<size_t>(sel)].email : std::wstring() });
+            {
+                // v0.27.0: the addresses go in the box, "don't email" in the tick box
+                const std::wstring stored = sel >= 0 ? st->rows[static_cast<size_t>(sel)].email : std::wstring();
+                const EmailFieldParse pe = ParseEmailField(stored);
+                st->emailBox.Text(hstring{ pe.ok ? JoinEmailAddresses(pe.field.addresses) : stored });
+                st->dontEmail.IsChecked(pe.field.dontEmail);
+            }
             st->settingText = false;
             st->nameBox.IsEnabled(sel >= 0);
             st->emailPanel.Visibility(st->isSupplier ? Visibility::Visible : Visibility::Collapsed);
             st->emailBox.IsEnabled(sel >= 0 && st->isSupplier);
             st->saveEmail.IsEnabled(sel >= 0 && st->isSupplier);
+            st->dontEmail.IsEnabled(sel >= 0 && st->isSupplier);
 
             // v0.25.43: the Lot type row (species only)
             st->mixedPanel.Visibility(st->isSupplier ? Visibility::Collapsed : Visibility::Visible);
@@ -520,7 +532,7 @@ namespace winrt::FishBalanceWinUI::implementation
                 line.Children().Append(makeCell(r.name, kWName, false));
                 line.Children().Append(makeCell(std::to_wstring(r.entries), kWEntries, false));
                 if (st->isSupplier)
-                    line.Children().Append(makeCell(r.email.empty() ? std::wstring(L"no email saved") : r.email, emailW, false));
+                    line.Children().Append(makeCell(EmailColumnText(r.email), emailW, false));
                 line.Children().Append(makeCell(r.aliases, kWAlias, false));
                 std::wstring note = r.isMixed ? (r.inMaster ? L"mixed lot, in list" : L"mixed lot")
                                   : (!r.inMaster ? L"not in list" : (r.recent ? L"new" : L""));
@@ -676,7 +688,7 @@ namespace winrt::FishBalanceWinUI::implementation
                 {
                     if (std::find(distinctEmails.begin(), distinctEmails.end(), r.email) == distinctEmails.end())
                         distinctEmails.push_back(r.email);
-                    emailLines += L"\n  " + r.name + L"  -  " + r.email;
+                    emailLines += L"\n  " + r.name + L"  -  " + EmailColumnText(r.email);
                 }
             }
             if (st->mergeNames.size() < 2)
@@ -796,20 +808,23 @@ namespace winrt::FishBalanceWinUI::implementation
             if (!st->isSupplier || selRaw < 0 || static_cast<size_t>(selRaw) >= st->rows.size())
                 return;
             const std::wstring supplier = st->rows[static_cast<size_t>(selRaw)].name;
-            const std::wstring email = TrimW(ToStd(st->emailBox.Text()));
-            if (!email.empty())
+            const std::wstring typed = TrimW(ToStd(st->emailBox.Text()));
+            // v0.27.0: several addresses (commas or semicolons; the first is the To address, the rest are Cc) and a "Don't email" tick.
+            if (typed.find(L'|') != std::wstring::npos || typed.find(L'!') != std::wstring::npos)
             {
-                if (email.find(L'|') != std::wstring::npos)
-                {
-                    MessageBoxW(Hwnd(), L"Email addresses can't contain the '|' character.", L"Invalid Email", MB_OK | MB_ICONWARNING);
-                    return;
-                }
-                if (!LooksLikeEmail(email))
-                {
-                    MessageBoxW(Hwnd(), L"That doesn't look like a valid email address.", L"Invalid Email", MB_OK | MB_ICONWARNING);
-                    return;
-                }
+                MessageBoxW(Hwnd(), L"Email addresses can't contain the '|' or '!' characters.", L"Invalid Email", MB_OK | MB_ICONWARNING);
+                return;
             }
+            const EmailFieldParse parsed = ParseEmailField(typed);
+            if (!parsed.ok)
+            {
+                MessageBoxW(Hwnd(), (parsed.error + L"\n\nSeparate several addresses with commas or semicolons.").c_str(), L"Invalid Email",
+                            MB_OK | MB_ICONWARNING);
+                return;
+            }
+            EmailField toStore = parsed.field;
+            toStore.dontEmail = st->dontEmail.IsChecked().Value();
+            const std::wstring email = FormatEmailField(toStore); // "" = nothing to store; "!" = no address yet but never emailed
             if (email.empty())
                 m_supplierEmails.erase(supplier);
             else
@@ -820,7 +835,7 @@ namespace winrt::FishBalanceWinUI::implementation
             }
             const bool saved = SaveSupplierEmails();
             st->populate(supplier);
-            st->setStatus(email.empty() ? L"Email cleared." : L"Email saved.");
+            st->setStatus(email.empty() ? L"Email cleared." : (toStore.dontEmail ? L"Saved - this supplier will not be emailed." : L"Email saved."));
             if (!saved)
                 MessageBoxW(Hwnd(),
                             L"Could not save the email address to disk - the change is still in memory for this "
@@ -1043,6 +1058,7 @@ namespace winrt::FishBalanceWinUI::implementation
         st->renameBtn.Click([st](auto&&, auto&&) { st->doRename(); });
         st->listBtn.Click([st](auto&&, auto&&) { st->doListBtn(); });
         st->saveEmail.Click([st](auto&&, auto&&) { st->doSaveEmail(); });
+        st->dontEmail.Click([st](auto&&, auto&&) { st->doSaveEmail(); }); // v0.27.0: the tick takes effect straight away
         st->mixedBtn.Click([st](auto&&, auto&&) { st->doToggleMixed(); });
         st->aliasAdd.Click([st](auto&&, auto&&) { st->doAddAlias(); });
         st->aliasRem.Click([st](auto&&, auto&&) { st->doRemoveAlias(); });

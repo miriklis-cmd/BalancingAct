@@ -93,7 +93,7 @@ HWND g_hDupLbl = nullptr, g_hDupBtn = nullptr, g_hHint = nullptr;
 HWND g_hList = nullptr;
 HWND g_hTickLbl = nullptr, g_hMergeBtn = nullptr;
 HWND g_hNameLbl = nullptr, g_hNameEdit = nullptr, g_hRenameBtn = nullptr, g_hListBtn = nullptr;
-HWND g_hEmailLbl = nullptr, g_hEmailEdit = nullptr, g_hEmailBtn = nullptr;
+HWND g_hEmailLbl = nullptr, g_hEmailEdit = nullptr, g_hEmailBtn = nullptr, g_hDontEmail = nullptr; // g_hDontEmail: v0.27.0
 HWND g_hAliasLbl = nullptr, g_hAliasEdit = nullptr, g_hAliasAddBtn = nullptr, g_hAliasRemBtn = nullptr;
 HWND g_hStatus = nullptr, g_hUndoBtn = nullptr, g_hCloseBtn = nullptr;
 HWND g_hMixedLbl = nullptr, g_hMixedInfo = nullptr, g_hMixedBtn = nullptr; // v0.25.36: species only (where the Email row is for suppliers)
@@ -202,15 +202,20 @@ void RefreshControls() {
     g_settingText = true;
     if (sel >= 0) {
         SetWindowTextW(g_hNameEdit, g_rows[sel].name.c_str());
-        SetWindowTextW(g_hEmailEdit, g_rows[sel].email.c_str());
+        const EmailFieldParse pe = ParseEmailField(g_rows[sel].email); // v0.27.0: addresses in the box, "don't email" in the tick box
+        SetWindowTextW(g_hEmailEdit, (pe.ok ? JoinEmailAddresses(pe.field.addresses) : g_rows[sel].email).c_str());
+        SendMessageW(g_hDontEmail, BM_SETCHECK, pe.field.dontEmail ? BST_CHECKED : BST_UNCHECKED, 0);
     } else {
         SetWindowTextW(g_hNameEdit, L"");
         SetWindowTextW(g_hEmailEdit, L"");
+        SendMessageW(g_hDontEmail, BM_SETCHECK, BST_UNCHECKED, 0);
     }
     g_settingText = false;
     EnableWindow(g_hNameEdit, sel >= 0 ? TRUE : FALSE);
     EnableWindow(g_hEmailEdit, (sel >= 0 && g_isSupplier) ? TRUE : FALSE);
     EnableWindow(g_hEmailBtn, (sel >= 0 && g_isSupplier) ? TRUE : FALSE);
+    EnableWindow(g_hDontEmail, (sel >= 0 && g_isSupplier) ? TRUE : FALSE);
+    ShowWindow(g_hDontEmail, g_isSupplier ? SW_SHOW : SW_HIDE);
     ShowWindow(g_hEmailLbl, g_isSupplier ? SW_SHOW : SW_HIDE);
     ShowWindow(g_hEmailEdit, g_isSupplier ? SW_SHOW : SW_HIDE);
     ShowWindow(g_hEmailBtn, g_isSupplier ? SW_SHOW : SW_HIDE);
@@ -310,7 +315,7 @@ void PopulateList(const std::wstring& selectName) {
         ListView_InsertItem(g_hList, &item);
         std::wstring cnt = std::to_wstring(r.entries);
         ListView_SetItemText(g_hList, (int)i, 1, const_cast<LPWSTR>(cnt.c_str()));
-        std::wstring email = r.email.empty() && g_isSupplier ? L"no email saved" : r.email;
+        std::wstring email = g_isSupplier ? EmailColumnText(r.email) : r.email; // v0.27.0: several addresses / "not emailed"
         ListView_SetItemText(g_hList, (int)i, 2, const_cast<LPWSTR>(email.c_str()));
         std::wstring note = r.isMixed ? (r.inMaster ? L"mixed lot, in list" : L"mixed lot")
                           : (!r.inMaster ? L"not in list" : (r.recent ? L"new" : L""));
@@ -521,7 +526,7 @@ void DoMergeTicked() {
             const ManageRow& r = g_rows[ri];
             if (r.email.empty()) continue;
             if (std::find(distinct.begin(), distinct.end(), r.email) == distinct.end()) distinct.push_back(r.email);
-            lines += L"\n  " + r.name + L"  -  " + r.email;
+            lines += L"\n  " + r.name + L"  -  " + EmailColumnText(r.email);
         }
         if (distinct.size() > 1) {
             extra = L"These suppliers have different email addresses:" + lines +
@@ -588,20 +593,22 @@ void DoSaveEmail() {
     const int sel = SelectedRow();
     if (sel < 0 || !g_isSupplier) return;
     const std::wstring supplier = g_rows[sel].name;
-    wchar_t buf[kMaxSupplierSpeciesLength + 2];
-    GetWindowTextW(g_hEmailEdit, buf, (int)(kMaxSupplierSpeciesLength + 2));
-    const std::wstring email = TrimW(buf);
-
-    if (!email.empty()) {
-        if (email.find(L'|') != std::wstring::npos) {
-            MessageBoxW(g_hManageWnd, L"Email addresses can't contain the '|' character.", L"Invalid Email", MB_OK | MB_ICONWARNING);
-            return;
-        }
-        if (!LooksLikeEmail(email)) {
-            MessageBoxW(g_hManageWnd, L"That doesn't look like a valid email address.", L"Invalid Email", MB_OK | MB_ICONWARNING);
-            return;
-        }
+    wchar_t buf[kMaxEmailFieldLength + 2];
+    GetWindowTextW(g_hEmailEdit, buf, (int)(kMaxEmailFieldLength + 2));
+    const std::wstring typed = TrimW(buf);
+    // v0.27.0: several addresses (commas or semicolons; the first is the To address, the rest are Cc) and a "Don't email" tick.
+    if (typed.find(L'|') != std::wstring::npos || typed.find(L'!') != std::wstring::npos) {
+        MessageBoxW(g_hManageWnd, L"Email addresses can't contain the '|' or '!' characters.", L"Invalid Email", MB_OK | MB_ICONWARNING);
+        return;
     }
+    const EmailFieldParse parsed = ParseEmailField(typed);
+    if (!parsed.ok) {
+        MessageBoxW(g_hManageWnd, (parsed.error + L"\n\nSeparate several addresses with commas or semicolons.").c_str(), L"Invalid Email", MB_OK | MB_ICONWARNING);
+        return;
+    }
+    EmailField toStore = parsed.field;
+    toStore.dontEmail = (SendMessageW(g_hDontEmail, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    const std::wstring email = FormatEmailField(toStore); // "" = nothing to store; "!" = no address yet but never emailed
     if (email.empty()) g_supplierEmails.erase(supplier);
     else {
         g_supplierEmails[supplier] = email;
@@ -611,7 +618,9 @@ void DoSaveEmail() {
     const bool saved = SaveSupplierEmails();
     PopulateList(supplier);
     if (saved) {
-        SetStatus(email.empty() ? L"Email cleared for \"" + supplier + L"\"." : L"Email saved for \"" + supplier + L"\".");
+        SetStatus(email.empty() ? L"Email cleared for \"" + supplier + L"\"."
+                                : (toStore.dontEmail ? L"Saved for \"" + supplier + L"\" - this supplier will not be emailed."
+                                                     : L"Email saved for \"" + supplier + L"\"."));
     } else {
         MessageBoxW(g_hManageWnd,
                     L"Could not save the email address to disk - the change is still in memory for this session, but "
@@ -848,6 +857,7 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         g_hEmailLbl = MakeControl(L"STATIC", L"Email:", WS_VISIBLE, 0, hwnd);
         g_hEmailEdit = MakeControl(L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, ID_MNG_EMAIL_EDIT, hwnd);
         g_hEmailBtn = MakeControl(L"BUTTON", L"Save Email", WS_VISIBLE | WS_TABSTOP, ID_MNG_EMAIL_SAVE, hwnd);
+        g_hDontEmail = MakeControl(L"BUTTON", L"Don't email", WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, ID_MNG_DONTEMAIL, hwnd); // v0.27.0
         g_hAliasLbl = MakeControl(L"STATIC", L"Also known as:", WS_VISIBLE | SS_NOPREFIX, 0, hwnd);
         // A drop-down box: pick one of the name's existing aliases (to remove it) or type a new one (to add it).
         g_hAliasEdit = MakeControl(L"COMBOBOX", L"", WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWN | CBS_AUTOHSCROLL, ID_MNG_ALIAS_EDIT, hwnd);
@@ -861,7 +871,7 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         g_hMixedBtn = MakeControl(L"BUTTON", L"Make mixed lot", WS_VISIBLE | WS_TABSTOP, ID_MNG_MIXED, hwnd);
         if (!g_hRadioSupplier || !g_hRadioSpecies || !g_hDupLbl || !g_hDupBtn || !g_hHint || !g_hList || !g_hTickLbl ||
             !g_hMergeBtn || !g_hNameLbl || !g_hNameEdit || !g_hRenameBtn || !g_hListBtn || !g_hEmailLbl ||
-            !g_hEmailEdit || !g_hEmailBtn || !g_hAliasLbl || !g_hAliasEdit || !g_hAliasAddBtn || !g_hAliasRemBtn || !g_hStatus || !g_hUndoBtn || !g_hCloseBtn || !g_hMixedLbl || !g_hMixedInfo || !g_hMixedBtn || !g_hFindLbl || !g_hFindEdit || !g_hFindInfo) {
+            !g_hEmailEdit || !g_hEmailBtn || !g_hDontEmail || !g_hAliasLbl || !g_hAliasEdit || !g_hAliasAddBtn || !g_hAliasRemBtn || !g_hStatus || !g_hUndoBtn || !g_hCloseBtn || !g_hMixedLbl || !g_hMixedInfo || !g_hMixedBtn || !g_hFindLbl || !g_hFindEdit || !g_hFindInfo) {
             SetLastError(ERROR_INVALID_WINDOW_HANDLE);
             return -1;
         }
@@ -923,7 +933,8 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         const int y2 = y1 + S(38);
         MoveWindow(g_hEmailLbl, S(15), y2 + S(3), S(50), S(22), TRUE);
         MoveWindow(g_hEmailBtn, btnRight - S(120), y2 - S(1), S(120), S(28), TRUE);
-        MoveWindow(g_hEmailEdit, S(115), y2, btnRight - S(120) - S(8) - S(115), S(24), TRUE);
+        MoveWindow(g_hDontEmail, btnRight - S(120) - S(8) - S(110), y2 + S(1), S(110), S(22), TRUE); // v0.27.0
+        MoveWindow(g_hEmailEdit, S(115), y2, btnRight - S(120) - S(8) - S(110) - S(8) - S(115), S(24), TRUE);
         MoveWindow(g_hMixedLbl, S(15), y2 + S(3), S(80), S(22), TRUE); // v0.25.36: same row as Email (species have no email)
         MoveWindow(g_hMixedBtn, btnRight - S(150), y2 - S(1), S(150), S(28), TRUE);
         MoveWindow(g_hMixedInfo, S(115), y2 + S(3), btnRight - S(150) - S(8) - S(115), S(22), TRUE);
@@ -979,6 +990,7 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             if (id == ID_MNG_DUP_TICK) { DoTickDuplicates(); return 0; }
             if (id == ID_MNG_RENAME) { DoRename(); return 0; }
             if (id == ID_MNG_EMAIL_SAVE) { DoSaveEmail(); return 0; }
+            if (id == ID_MNG_DONTEMAIL && code == BN_CLICKED) { DoSaveEmail(); return 0; } // v0.27.0: the tick takes effect straight away
             if (id == ID_MNG_MIXED) { DoToggleMixed(); return 0; }
             if (id == ID_MNG_LISTBTN) { DoAddRemoveListName(); return 0; }
             if (id == ID_MNG_UNDO) { DoUndo(); return 0; }

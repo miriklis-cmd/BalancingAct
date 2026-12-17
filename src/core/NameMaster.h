@@ -370,7 +370,13 @@ inline void ParseNameMasterLines(const std::vector<std::wstring>& lines, NameMas
         if (a.empty() || a.size() > kMaxSupplierSpeciesLength || b.size() > kMaxSupplierSpeciesLength) continue;
         if (b.find(L'|') != std::wstring::npos || email.find(L'|') != std::wstring::npos) continue;
         // names.txt is untrusted input: an address the entry form would have refused is dropped (the name still loads).
-        if (!email.empty() && (email.size() > kMaxSupplierSpeciesLength || !LooksLikeEmail(email))) email.clear();
+        // v0.27.0: the field may hold several addresses and a leading "!" (don't email); an address list that is not valid goes,
+        // but the "don't email" mark is kept.
+        if (!email.empty()) {
+            const EmailFieldParse pe = ParseEmailField(email);
+            if (email.size() > kMaxEmailFieldLength || !pe.ok) email = pe.field.dontEmail ? std::wstring(L"!") : std::wstring();
+            else email = FormatEmailField(pe.field);
+        }
         NameList* list = nullptr;
         bool isAlias = false;
         if (tag == L"S") list = &out.suppliers;
@@ -410,8 +416,8 @@ inline int MigrateLegacyEmails(NameMasterData& d, const std::vector<std::wstring
         const std::wstring sup = l.substr(0, pos);
         const std::wstring email = l.substr(pos + 1);
         if (sup.empty() || email.empty()) continue;
-        if (sup.size() > kMaxSupplierSpeciesLength || email.size() > kMaxSupplierSpeciesLength) continue;
-        if (email.find(L'|') != std::wstring::npos || !LooksLikeEmail(email)) continue;
+        if (sup.size() > kMaxSupplierSpeciesLength || email.size() > kMaxEmailFieldLength) continue;
+        if (email.find(L'|') != std::wstring::npos || !ParseEmailField(email).ok) continue;
         NameListAdd(d.suppliers, sup, std::wstring());
         if (d.suppliers.emails.find(sup) == d.suppliers.emails.end()) {
             d.suppliers.emails[sup] = email;

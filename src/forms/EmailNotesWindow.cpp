@@ -6,6 +6,7 @@
 #include "PopupPlacement.h"
 #include "UiState.h"
 #include "../PlatformWin.h"
+#include "../data/AppData.h" // g_supplierEmails (v0.27.0: the "(no address)" mark)
 #include <string>
 #include <vector>
 
@@ -18,6 +19,8 @@ struct DlgState {
     bool done = false;
     EmailNotesResult result = EmailNotesResult::Cancel;
     HWND list = nullptr, title = nullptr, notSold = nullptr, up = nullptr, down = nullptr;
+    std::set<std::wstring> skip; // v0.27.0: suppliers ticked "don't email today"
+    HWND skipBox = nullptr;
 };
 DlgState* g_st = nullptr;
 
@@ -36,7 +39,13 @@ bool HasNotes(const EmailNotes& n) {
 std::wstring ListLabel(size_t i) {
     const SupplierGroup& sg = (*g_st->data)[i];
     auto it = g_st->notes.find(sg.supplier);
-    return sg.supplier + ((it != g_st->notes.end() && HasNotes(it->second)) ? L"   (notes)" : L"");
+    std::wstring label = sg.supplier + ((it != g_st->notes.end() && HasNotes(it->second)) ? L"   (notes)" : L"");
+    if (g_st->skip.count(sg.supplier)) label += L"   (not emailing)";
+    else {
+        auto em = g_supplierEmails.find(sg.supplier);
+        if (em == g_supplierEmails.end() || !HasEmailAddress(em->second)) label += L"   (no address)";
+    }
+    return label;
 }
 
 // Copies the three boxes into the notes of the supplier being shown.
@@ -48,6 +57,8 @@ void SaveCurrent() {
     n.down = GetText(g_st->down);
     const size_t i = static_cast<size_t>(g_st->current);
     g_st->notes[(*g_st->data)[i].supplier] = n;
+    if (SendMessageW(g_st->skipBox, BM_GETCHECK, 0, 0) == BST_CHECKED) g_st->skip.insert((*g_st->data)[i].supplier);
+    else g_st->skip.erase((*g_st->data)[i].supplier);
     // Refresh this row's "(notes)" mark without losing the selection.
     SendMessageW(g_st->list, LB_DELETESTRING, i, 0);
     SendMessageW(g_st->list, LB_INSERTSTRING, i, reinterpret_cast<LPARAM>(ListLabel(i).c_str()));
@@ -67,6 +78,7 @@ void ShowSupplier(int idx) {
     SetWindowTextW(g_st->notSold, NewlinesToCrlf(n.notSold).c_str());
     SetWindowTextW(g_st->up, NewlinesToCrlf(n.up).c_str());
     SetWindowTextW(g_st->down, NewlinesToCrlf(n.down).c_str());
+    SendMessageW(g_st->skipBox, BM_SETCHECK, g_st->skip.count(sg.supplier) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(g_st->list, LB_SETCURSEL, idx, 0);
 }
 
@@ -95,6 +107,8 @@ LRESULT CALLBACK NotesWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         Place(L"STATIC", L"Type it as the supplier should read it: bins x weight (17X25 GREN) or kg (21.4 kg GUMMY). "
                          L"The headings are added for you; a box left empty adds nothing.", WS_VISIBLE, 0, hwnd, 252, 294, 432, 36);
         Place(L"BUTTON", L"Next supplier", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, ID_NOTES_NEXT, hwnd, 252, 330, 130, 26);
+        g_st->skipBox = Place(L"BUTTON", L"Don't email this supplier today", WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                              ID_NOTES_SKIPTODAY, hwnd, 396, 333, 288, 22); // v0.27.0
         Place(L"BUTTON", L"Skip - no notes", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, ID_NOTES_SKIP, hwnd, 292, 380, 130, 28);
         Place(L"BUTTON", L"Create emails", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, ID_NOTES_CREATE, hwnd, 432, 380, 130, 28);
         Place(L"BUTTON", L"Cancel", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, IDCANCEL, hwnd, 572, 380, 112, 28);
@@ -110,6 +124,7 @@ LRESULT CALLBACK NotesWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             if (sel >= 0 && sel != g_st->current) { SaveCurrent(); ShowSupplier(sel); }
             return 0;
         }
+        if (id == ID_NOTES_SKIPTODAY && code == BN_CLICKED) { SaveCurrent(); return 0; } // updates the "(not emailing)" mark
         if (id == ID_NOTES_NEXT) {
             SaveCurrent();
             ShowSupplier((g_st->current + 1) % static_cast<int>(g_st->data->size()));
@@ -144,7 +159,8 @@ LRESULT CALLBACK NotesWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 } // namespace
 
-EmailNotesResult ShowEmailNotesDialog(const std::vector<SupplierGroup>& data, std::map<std::wstring, EmailNotes>& notes) {
+EmailNotesResult ShowEmailNotesDialog(const std::vector<SupplierGroup>& data, std::map<std::wstring, EmailNotes>& notes,
+                                      std::set<std::wstring>& dontEmailToday) {
     notes.clear();
     if (data.empty()) return EmailNotesResult::Skip;
 
@@ -164,6 +180,7 @@ EmailNotesResult ShowEmailNotesDialog(const std::vector<SupplierGroup>& data, st
 
     DlgState st;
     st.data = &data;
+    st.skip = dontEmailToday;
     g_st = &st;
 
     // Client area 700 x 424 (96-dpi).
@@ -203,6 +220,7 @@ EmailNotesResult ShowEmailNotesDialog(const std::vector<SupplierGroup>& data, st
 
     const EmailNotesResult r = st.result;
     if (r == EmailNotesResult::Create) notes = st.notes;
+    if (r != EmailNotesResult::Cancel) dontEmailToday = st.skip; // v0.27.0: Create and Skip both keep the tick boxes
     g_st = nullptr;
     return r;
 }

@@ -33,7 +33,8 @@ $sources = @(
     "test_drilldown.cpp",
     "test_name_master.cpp",
     "test_line_type.cpp",
-    "test_xlsx_export.cpp"
+    "test_xlsx_export.cpp",
+    "test_email_list.cpp"
 )
 
 Write-Host "Compiling FishBalanceTests.exe..." -ForegroundColor Cyan

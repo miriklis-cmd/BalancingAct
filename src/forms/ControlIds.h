@@ -25,6 +25,7 @@ enum {
     ID_MNG_ALIAS_EDIT, ID_MNG_ALIAS_ADD, ID_MNG_ALIAS_REMOVE, // v0.14.0
     ID_MNG_MIXED, // v0.25.36
     ID_MNG_FIND_EDIT, // v0.26.0: the Find box in Manage Names
+    ID_MNG_DONTEMAIL, // v0.27.0: "Don't email" tick box beside the supplier's email address
     // Print Preview popup window controls
     ID_PREVIEW_PREV = 500, ID_PREVIEW_NEXT, ID_PREVIEW_PRINT, ID_PREVIEW_CLOSE,
     // Finalize Day date-prompt popup window controls
@@ -46,7 +47,7 @@ enum {
     ID_SET_CENTRAL,                                              // v0.25.45 (central folder edit box)
     ID_FEE_LIST, ID_FEE_OK,                                      // v0.25.17 Handling fees review popup
     // v0.24.0 Email Suppliers notes dialog
-    ID_NOTES_LIST = 1600, ID_NOTES_NOTSOLD, ID_NOTES_UP, ID_NOTES_DOWN, ID_NOTES_NEXT, ID_NOTES_SKIP, ID_NOTES_CREATE,
+    ID_NOTES_LIST = 1600, ID_NOTES_NOTSOLD, ID_NOTES_UP, ID_NOTES_DOWN, ID_NOTES_NEXT, ID_NOTES_SKIP, ID_NOTES_CREATE, ID_NOTES_SKIPTODAY,
     // v0.12.0 Start Book... popup menu items (ID_BOOK_PICK_BASE + n = continue an existing book)
     ID_BOOK_NEW_DEBTOR = 990, ID_BOOK_NEW_CASH = 991, ID_BOOK_NONE = 992, ID_BOOK_PICK_BASE = 1000,
     // v0.16.0 right-click on the entries list: Move selected rows to a book (ID_MOVE_PICK_BASE + n = an existing book)

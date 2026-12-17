@@ -465,45 +465,6 @@ Run `run_tests.bat` first: expect 414 unit tests passing and the Windows integra
 
 All of these work on ONE PC with a test central folder (`C:\Temp\central`, set in Settings) and Notepad playing "the other PC". W = Win32, U = WinUI. Do the whole list in one app, then checks 1, 4 and 5 in the other.
 
-- [ ] W+U, the real share: set the box to `\\192.168.0.5\fbm` (Lenovo on the home network), Finalize a test day: "Also copied to the central folder." and the file shows in Explorer at `\\192.168.0.5\fbm\history`. Then DELETE that test file from the share (test days must not stay in the live history).
-- [ ] W+U, the real share: with the Linux Dell switched off (or the Lenovo off the home network), Finalize a test day: it pauses for a few seconds at most, the day is saved here, and the message says NOT copied yet. Switch the Linux Dell back on and run File > Copy Finalized Days...: that day arrives. Delete the test file from the share again.
-
-## 0.25.46 checks (Enter = OK, the Settings colour, the replaced-record safety net)
-
-Run `run_tests.bat` first: expect 409 tests passing in the unit section and the Windows integration section passing (the central-copy tests now also check the safety net). Version in the status bar: 0.25.46.
-
-- [ ] W: after a correction replaces a central record (check 5 above), `history\replaced\<date>_<time>.fbd` appears in the central folder holding the OLD record, and the message says so. Finalizing yet another correction adds a second file there.
-- [ ] W: Finalize Day window: press Enter with the date shown: it finalizes (same as clicking OK). Tab moves between the date, OK and Cancel.
-- [ ] W: Settings window: press Enter in a one-line box (for example Subject): it saves and closes (same as OK). In the Signature box, Enter makes a new line and does NOT close the window.
-- [ ] W: open and close Settings about ten times, including straight after starting the app and after a Finalize: the labels and the margin around the tabs are never blue.
-
-## 0.25.47 checks (Esc cancels Settings and Finalize Day)
-
-Status bar shows 0.25.47.
-
-- [ ] W: open Settings, change something (for example the Subject), press Esc: the window closes and the change is NOT saved (reopen Settings to see the old text).
-- [ ] W: open Finalize Day, press Esc: the window closes and nothing is finalized.
-- [ ] W: in Finalize Day, open the date drop-down calendar and press Esc: only the calendar closes; the window stays. A second Esc closes the window.
-- [ ] W: in Settings, open the Printer drop-down (Display and printing tab) and press Esc: only the list closes; a second Esc closes Settings.
-
-## 0.25.48 checks (Australian spelling)
-
-Status bar shows 0.25.48. Older checks in this file still say "Finalize"; on screen it now says "Finalise".
-
-- [ ] W+U: the button on the Data Entry tab reads **Finalise Day**; once a day is finalised the Win32 button reads **Un-finalise Day** (WinUI shows its locked bar).
-- [ ] W+U: Finalise a test day: the message says "Finalised as ...". Win32 message box title: "Day Finalised".
-- [ ] W: Finalise the same date twice: the question is titled "Already Finalised". The status bar on a locked day says "FINALISED (date) - File: ...".
-- [ ] W+U: the File menu item reads "Copy Finalised Days to Central Folder". The Settings note under the central folder box says "finalised days".
-- [ ] W+U: with entries dated differently, Finalise shows the Entry Dates warning ending "Finalise anyway?" (Win32) / button "Finalise anyway" (WinUI).
-- [ ] W+U: open an OLD finalised file (made before this version): it opens, still locked, same totals. Nothing in the file format changed.
-- [ ] W: the Handling fees list's OK button reads "Finalise".
-
-## 0.25.49 checks (shared name lists)
-
-Run `run_tests.bat` first: expect 414 unit tests passing and the Windows integration section passing (seven new "shared name lists" tests). Status bar shows 0.25.49.
-
-All of these work on ONE PC with a test central folder (`C:\Temp\central`, set in Settings) and Notepad playing "the other PC". W = Win32, U = WinUI. Do the whole list in one app, then checks 1, 4 and 5 in the other.
-
 - [ ] W+U: File > Sync Name Lists with Central Folder: says the lists were sent to the central folder. `C:\Temp\central\shared\names.txt` and `mixedlots.txt` now exist. Run it again: says they are already the same.
 - [ ] W+U: clear the central folder box in Settings, File > Sync Name Lists...: tells you to set the central folder first. Put it back.
 - [ ] W+U: set the box to a folder that does not exist: the menu item says the central folder could not be reached and the lists on this PC are unchanged. Typing entries, adding a new supplier and saving all still work at normal speed. Put the box back.
@@ -536,37 +497,43 @@ Run `run_tests.bat` first: 414 unit tests passing and the Windows integration se
 
 ## 0.25.60 checks (Saved time, PC name, newer-copy warning)
 
+Passed (Jack, in chat, 2026-12-17). Win32 and WinUI; both warning boxes seen, Newer Copy first, then Discard.
+
 Run `run_tests.bat` first: 418 unit tests passing and the Windows integration section passing (five new "open check" tests). Do the earlier unticked 0.25.50 to 0.25.59 checks in the same sitting.
 
-- [ ] W+U: the title bar reads `Fish Balance Manager - <file>  -  <this PC's name>` (for example `... - OFFICE-PC1`). With no file it reads `(unsaved)  -  <PC name>`.
-- [ ] W+U: save a file, then look at the status bar: `File: <name>  (saved <date> <time>)`, the time being now. Save again a minute later: the time moves on. Open a different file: its own saved time is shown. A brand-new unsaved sheet shows no saved time.
-- [ ] W+U: a file in the OneDrive handover folder (a local path) shows the saved time too.
-- [ ] W+U: no warning in the ordinary cases: open yesterday's file while working on today (different day) - no warning. Open a file you just saved - no warning. Open the file that is already open - no warning.
-- [ ] W+U, the newer copy: (1) enter a few rows for a day and Save As `handover.fbd` somewhere. (2) Add one more row (so this PC's sheet is newer than `handover.fbd`) and wait for autosave (a minute) or press Save As to a different name. (3) Open `handover.fbd` again: the app asks "This PC has a newer copy of <day>" with this PC's saved time and the file's saved time. Answer No: nothing changes. Open it again, answer Yes: it opens.
-- [ ] W+U, the finalised record: finalise a test day, then open an older, unfinalised copy of the same day you saved earlier: the warning says the finalised record on this PC is newer. (Move that test day out of history afterwards.)
-- [ ] W+U: Recent Files uses the same check (open the same file from File > Recent Files).
+- [x] W+U: the title bar reads `Fish Balance Manager - <file>  -  <this PC's name>` (for example `... - OFFICE-PC1`). With no file it reads `(unsaved)  -  <PC name>`.
+- [x] W+U: save a file, then look at the status bar: `File: <name>  (saved <date> <time>)`, the time being now. Save again a minute later: the time moves on. Open a different file: its own saved time is shown. A brand-new unsaved sheet shows no saved time.
+- [x] W+U: a file in the OneDrive handover folder (a local path) shows the saved time too.
+- [x] W+U: no warning in the ordinary cases: open yesterday's file while working on today (different day) - no warning. Open a file you just saved - no warning. Open the file that is already open - no warning.
+- [x] W+U, the newer copy: (1) enter a few rows for a day and Save As `handover.fbd` somewhere. (2) Add one more row (so this PC's sheet is newer than `handover.fbd`) and wait for autosave (a minute) or press Save As to a different name. (3) Open `handover.fbd` again: the app asks "This PC has a newer copy of <day>" with this PC's saved time and the file's saved time. Answer No: nothing changes. Open it again, answer Yes: it opens.
+- [x] W+U, the finalised record: finalise a test day, then open an older, unfinalised copy of the same day you saved earlier: the warning says the finalised record on this PC is newer. (Move that test day out of history afterwards.)
+- [x] W+U: Recent Files uses the same check (open the same file from File > Recent Files).
 
 ## 0.26.0 checks (Find box in Manage Names)
 
+Passed (Jack, in chat, 2026-12-17). Find box, Merge with Find, clearing on tab switch and the Manage Names buttons all worked; WinUI Esc works.
+
 Run `run_tests.bat` first: 426 unit tests passing. The 0.25.60 checks above are still open - do them in the same sitting.
 
-- [ ] W+U: open Tools > Manage Supplier / Species Names: the cursor is already in the Find box. Choose Species and type `gum`: the list jumps to "Gummy Shark" (or the first species starting with it) and scrolls it into view, the Name box below shows it, and the note says how many matches.
-- [ ] W+U: type something that is only part of a name in the middle (for example `whit` when you have King George Whiting and Sand Whiting): it selects the first one that STARTS with it if there is one, otherwise the first that contains it. Press Enter: it moves to the next match; at the last match Enter wraps to the first. The note shows "N matches (Enter = next)".
-- [ ] W+U: type an alias (an "also known as" spelling): it finds the name that has that alias. Type nonsense: the note says "No match" and the selection does not move.
-- [ ] W+U: Merge still works with Find: tick one name, type to find a second name far down the list, tick it, press "Merge ticked...": both are in the merge (the first tick was not lost while finding).
-- [ ] W+U: switch between Suppliers and Species: the Find box is cleared. Rename / Remove from list / Make mixed lot still work on the name Find selected.
-- [ ] W: with text in the Find box press Esc: the text clears and the window stays open; Esc again closes the window. Enter in the Find box goes to the next match (no beep, the window does not close).
-- [ ] U: Enter in the Find box goes to the next match and does NOT close the dialog.
+- [x] W+U: open Tools > Manage Supplier / Species Names: the cursor is already in the Find box. Choose Species and type `gum`: the list jumps to "Gummy Shark" (or the first species starting with it) and scrolls it into view, the Name box below shows it, and the note says how many matches.
+- [x] W+U: type something that is only part of a name in the middle (for example `whit` when you have King George Whiting and Sand Whiting): it selects the first one that STARTS with it if there is one, otherwise the first that contains it. Press Enter: it moves to the next match; at the last match Enter wraps to the first. The note shows "N matches (Enter = next)".
+- [x] W+U: type an alias (an "also known as" spelling): it finds the name that has that alias. Type nonsense: the note says "No match" and the selection does not move.
+- [x] W+U: Merge still works with Find: tick one name, type to find a second name far down the list, tick it, press "Merge ticked...": both are in the merge (the first tick was not lost while finding).
+- [x] W+U: switch between Suppliers and Species: the Find box is cleared. Rename / Remove from list / Make mixed lot still work on the name Find selected.
+- [x] W: with text in the Find box press Esc: the text clears and the window stays open; Esc again closes the window. Enter in the Find box goes to the next match (no beep, the window does not close).
+- [x] U: Enter in the Find box goes to the next match and does NOT close the dialog.
 
 ## 0.26.1 checks (WinUI Print Preview as a full-window panel)
 
-- [ ] U: File > Print Preview (or the Print Preview button): a panel covers the whole window, with "Print Preview - Breakdown Report" at top left, Previous / Page 1 of N / Next in the middle, and Print... / Close at top right. The page is much wider than before and prices are easy to read.
-- [ ] U: scroll with the mouse wheel / scroll bar: the page scrolls up and down. Next moves to page 2 and starts at its top; Previous goes back.
-- [ ] U: make the window narrower and wider, then reopen: the page follows the width and nothing is cut off at the sides.
-- [ ] U: Esc closes the preview and the sheet underneath is as it was. Close does the same.
-- [ ] U: Print... closes the preview and opens the Windows Print dialog (choose Microsoft Print to PDF): the PDF matches the preview.
-- [ ] U: click Print Preview twice quickly: only one panel opens.
-- [ ] U: a report with more than the page cap (if you can make one) shows the red warning line under the bar.
+Passed (Jack, in chat, 2026-12-17): accepted ("I'll take it"). The page size was then made adjustable in 0.26.3.
+
+- [x] U: File > Print Preview (or the Print Preview button): a panel covers the whole window, with "Print Preview - Breakdown Report" at top left, Previous / Page 1 of N / Next in the middle, and Print... / Close at top right. The page is much wider than before and prices are easy to read.
+- [x] U: scroll with the mouse wheel / scroll bar: the page scrolls up and down. Next moves to page 2 and starts at its top; Previous goes back.
+- [x] U: make the window narrower and wider, then reopen: the page follows the width and nothing is cut off at the sides.
+- [x] U: Esc closes the preview and the sheet underneath is as it was. Close does the same.
+- [x] U: Print... closes the preview and opens the Windows Print dialog (choose Microsoft Print to PDF): the PDF matches the preview.
+- [x] U: click Print Preview twice quickly: only one panel opens.
+- [x] U: a report with more than the page cap (if you can make one) shows the red warning line under the bar.
 
 ## 0.26.2 checks (fee and distributed lines skip the unusual-price warning)
 
@@ -588,18 +555,20 @@ Run `run_tests.bat` first: 432 unit tests passing.
 
 ## 0.26.4 checks (Excel export, printout styling)
 
+Passed (Jack, in chat, 2026-12-17). Excel export all worked. Item 9 (the printout band) was seen working, then deliberately removed in 0.26.5 at Jack's request; the Excel blue shading stays.
+
 Run `run_tests.bat` first: 440 unit tests passing.
 
-- [ ] W+U: File > Export to Excel... (the menu item was "Export to CSV..."): the file type box offers Excel Workbook (*.xlsx) first and CSV File (*.csv) second. Save as `test.xlsx`.
-- [ ] W+U: open `test.xlsx` in Excel: four sheets along the bottom - Entries, Overview by Supplier, By Species, Breakdown - and nothing is all on one sheet. No "repair" or "corrupt" message.
-- [ ] W+U: Entries has every line (Date, Supplier, Species, Kgs, Price, Total, Notes). Click a Kgs or Total cell: it is a number (the status bar shows a SUM when you select a column), not text.
-- [ ] W+U: Overview by Supplier and By Species totals match the screens. Breakdown: each supplier's SUPPLIER TOTAL row is bold and shaded, species total rows are plain, GRAND TOTAL at the bottom matches the app.
-- [ ] W+U: the header row of each sheet is bold and stays in view when you scroll down.
-- [ ] W+U: put a note starting with `=` (for example `=1+1`) on an entry and export: it shows as text in Excel, not 2.
-- [ ] W+U: export again with the CSV File type (or a name ending .csv): the old single CSV file is still written and opens in Excel.
-- [ ] W+U: type a file name with no extension and pick Excel: it saves as .xlsx. Replace an existing file: you are asked first.
-- [ ] W+U: Print Preview of the Breakdown report: a supplier's Total row has a light blue-grey band, bold text and a thick dark line underneath; species totals are NOT bold; the supplier's name in the left column is bold. Suppliers are clearly separated.
-- [ ] W+U: the PDF (Microsoft Print to PDF) and a real print look the same as the preview, and the GRAND TOTAL line at the end still looks right (no stray lines or gaps). Check a supplier whose rows run across a page break.
+- [x] W+U: File > Export to Excel... (the menu item was "Export to CSV..."): the file type box offers Excel Workbook (*.xlsx) first and CSV File (*.csv) second. Save as `test.xlsx`.
+- [x] W+U: open `test.xlsx` in Excel: four sheets along the bottom - Entries, Overview by Supplier, By Species, Breakdown - and nothing is all on one sheet. No "repair" or "corrupt" message.
+- [x] W+U: Entries has every line (Date, Supplier, Species, Kgs, Price, Total, Notes). Click a Kgs or Total cell: it is a number (the status bar shows a SUM when you select a column), not text.
+- [x] W+U: Overview by Supplier and By Species totals match the screens. Breakdown: each supplier's SUPPLIER TOTAL row is bold and shaded, species total rows are plain, GRAND TOTAL at the bottom matches the app.
+- [x] W+U: the header row of each sheet is bold and stays in view when you scroll down.
+- [x] W+U: put a note starting with `=` (for example `=1+1`) on an entry and export: it shows as text in Excel, not 2.
+- [x] W+U: export again with the CSV File type (or a name ending .csv): the old single CSV file is still written and opens in Excel.
+- [x] W+U: type a file name with no extension and pick Excel: it saves as .xlsx. Replace an existing file: you are asked first.
+- [x] W+U: Print Preview of the Breakdown report: a supplier's Total row has a light blue-grey band, bold text and a thick dark line underneath; species totals are NOT bold; the supplier's name in the left column is bold. Suppliers are clearly separated.
+- [x] W+U: the PDF (Microsoft Print to PDF) and a real print look the same as the preview, and the GRAND TOTAL line at the end still looks right (no stray lines or gaps). Check a supplier whose rows run across a page break.
 
 ## 0.26.5 checks (printout lines, Win32 About)
 
@@ -607,3 +576,21 @@ Run `run_tests.bat` first: 440 unit tests passing.
 - [ ] W+U: the PDF / a real print looks the same, including the GRAND TOTAL line at the end and a supplier that runs across a page break.
 - [ ] W: Help > About: short, grouped under headings, easy to read, fits on screen without a long scroll; the version is in the title bar.
 - [ ] W+U: Export to Excel still has the blue-grey shading on the supplier total rows (only the printout lost its band).
+
+## 0.27.0 checks (several email addresses, don't-email)
+
+Run `run_tests.bat` first: 456 unit tests passing. Use Gmail drafts (what the staff use) for most of these; nothing is sent, drafts are only created.
+
+- [ ] W+U: Manage Names > Suppliers, pick a test supplier, type two addresses `you@yourdomain.com, other@yourdomain.com` in the Email box and click Save Email: it saves, and the Email column shows `you@yourdomain.com; other@yourdomain.com`. Reopen the window: still there.
+- [ ] W+U: type junk (`abc` or `jo@abc.com, abc`): a message names the bad address and nothing is saved. A 6th address is refused.
+- [ ] W+U: Email Suppliers > Create emails (Gmail): the draft for that supplier has the first address in To and the second in Cc.
+- [ ] W+U: with the mail-app link or Outlook (.eml) mode: same To / Cc.
+- [ ] W+U: a supplier with one address, and a supplier with no address (blank To), still work exactly as before.
+- [ ] W+U: tick "Don't email" beside the Email box for a test supplier: it saves at once (status line says so), the Email column shows `not emailed  (addresses...)`, and the addresses are still in the box. Untick: back to normal.
+- [ ] W+U: tick "Don't email" on a supplier with NO address: the column shows `not emailed`; untick it: `no email saved`.
+- [ ] W+U: Email Suppliers notes screen: the "Don't email this supplier today" tick is ALREADY ticked for the supplier you marked in Manage Names, and the list shows `(not emailing)` beside it; suppliers with no address show `(no address)`.
+- [ ] W+U: untick the usually-skipped supplier on the notes screen and Create emails: it gets a draft. Tick a usually-emailed supplier and Create emails: no draft for it. The confirmation message lists who is "Not emailing (left out)".
+- [ ] W+U: after that run, open the notes screen again: the ticks start from the Manage Names settings again (today's changes were not remembered), and Manage Names is unchanged.
+- [ ] W+U: "Skip - no notes" still leaves out the ticked suppliers.
+- [ ] W+U: tick every supplier: a message says none are being emailed and nothing is created. Cancel on the notes screen creates nothing.
+- [ ] W+U: rename a supplier that has two addresses / the tick, and merge it into another: the addresses and tick follow as a single address did. Undo puts them back.

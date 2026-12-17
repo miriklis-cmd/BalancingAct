@@ -147,7 +147,7 @@ namespace winrt::FishBalanceWinUI::implementation
         void RecordEntryNames(const std::wstring& supplier, const std::wstring& species);
         winrt::fire_and_forget AddEntryClicked();
         winrt::fire_and_forget DoEmailSuppliers();   // asks for the optional per-supplier notes first, then RunEmailSuppliers
-        void RunEmailSuppliers(const std::map<std::wstring, EmailNotes>& notes);
+        void RunEmailSuppliers(const std::map<std::wstring, EmailNotes>& notes, const std::set<std::wstring>& dontEmailToday);
         winrt::fire_and_forget ShowPrintPreview();
         winrt::fire_and_forget ShowAbout();
         winrt::fire_and_forget ShowSettings();   // D6: defined in Forms/SettingsDialog.cpp (included by MainWindow.xaml.cpp)

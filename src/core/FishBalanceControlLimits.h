@@ -32,7 +32,7 @@ struct FieldLengthLimitTargets {
     HWND debtorEdit = nullptr;      // EM_LIMITTEXT, kMaxDebtorCashExprLength
     HWND cashEdit = nullptr;        // EM_LIMITTEXT, kMaxDebtorCashExprLength
     HWND manageTargetEdit = nullptr;    // EM_LIMITTEXT, kMaxSupplierSpeciesLength (Manage Names rename/merge field)
-    HWND manageEmailEdit = nullptr;     // EM_LIMITTEXT, kMaxSupplierSpeciesLength (Manage Names email field)
+    HWND manageEmailEdit = nullptr;     // EM_LIMITTEXT, kMaxEmailFieldLength (Manage Names email field; several addresses, v0.27.0)
 };
 
 inline void ApplyFieldLengthLimits(const FieldLengthLimitTargets& t) {
@@ -44,5 +44,5 @@ inline void ApplyFieldLengthLimits(const FieldLengthLimitTargets& t) {
     if (t.debtorEdit) SendMessageW(t.debtorEdit, EM_LIMITTEXT, (WPARAM)kMaxDebtorCashExprLength, 0);
     if (t.cashEdit) SendMessageW(t.cashEdit, EM_LIMITTEXT, (WPARAM)kMaxDebtorCashExprLength, 0);
     if (t.manageTargetEdit) SendMessageW(t.manageTargetEdit, EM_LIMITTEXT, (WPARAM)kMaxSupplierSpeciesLength, 0);
-    if (t.manageEmailEdit) SendMessageW(t.manageEmailEdit, EM_LIMITTEXT, (WPARAM)kMaxSupplierSpeciesLength, 0);
+    if (t.manageEmailEdit) SendMessageW(t.manageEmailEdit, EM_LIMITTEXT, (WPARAM)kMaxEmailFieldLength, 0);
 }

@@ -3178,10 +3178,14 @@ namespace winrt::FishBalanceWinUI::implementation
         struct NotesState
         {
             std::map<std::wstring, EmailNotes> notes;
+            std::set<std::wstring> skip; // v0.27.0: suppliers ticked "don't email today" (starts from the Manage Names setting)
             int current = -1;
             bool loading = false;
         };
         auto ns = std::make_shared<NotesState>();
+        ns->skip = DefaultDontEmailToday(data, m_supplierEmails);
+        Controls::CheckBox skipBox;
+        skipBox.Content(box_value(L"Don't email this supplier today"));
 
         auto makeBox = [](const wchar_t* header, double minHeight) {
             Controls::TextBox tb;
@@ -3236,7 +3240,26 @@ namespace winrt::FishBalanceWinUI::implementation
         auto anyNotes = [](const EmailNotes& n) {
             return !CleanNoteBlock(n.notSold).empty() || !CleanNoteBlock(n.up).empty() || !CleanNoteBlock(n.down).empty();
         };
-        auto saveCurrent = [ns, tbNotSold, tbUp, tbDown, marks, &data, anyNotes]() {
+        // The little note at the right of each supplier in the list: notes, "not emailing" (ticked) or "no address".
+        auto refreshMark = [this, ns, marks, &data, anyNotes](size_t i) {
+            const std::wstring& sup = data[i].supplier;
+            std::wstring text;
+            auto nit = ns->notes.find(sup);
+            if (nit != ns->notes.end() && anyNotes(nit->second))
+                text = L"notes";
+            if (ns->skip.count(sup))
+                text += (text.empty() ? L"" : L", ") + std::wstring(L"not emailing");
+            else
+            {
+                auto em = m_supplierEmails.find(sup);
+                if (em == m_supplierEmails.end() || !HasEmailAddress(em->second))
+                    text += (text.empty() ? L"" : L", ") + std::wstring(L"no address");
+            }
+            marks[i].Text(hstring{ text });
+        };
+        for (size_t i = 0; i < data.size(); ++i)
+            refreshMark(i);
+        auto saveCurrent = [ns, tbNotSold, tbUp, tbDown, &data, refreshMark]() {
             if (ns->current < 0 || ns->loading || static_cast<size_t>(ns->current) >= data.size())
                 return;
             EmailNotes n;
@@ -3244,12 +3267,22 @@ namespace winrt::FishBalanceWinUI::implementation
             n.up = ToStd(tbUp.Text());
             n.down = ToStd(tbDown.Text());
             ns->notes[data[static_cast<size_t>(ns->current)].supplier] = n;
-            marks[static_cast<size_t>(ns->current)].Text(anyNotes(n) ? L"notes" : L"");
+            refreshMark(static_cast<size_t>(ns->current));
         };
+        skipBox.Click([ns, skipBox, &data, refreshMark](Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
+            if (ns->current < 0 || static_cast<size_t>(ns->current) >= data.size())
+                return;
+            const std::wstring& sup = data[static_cast<size_t>(ns->current)].supplier;
+            if (skipBox.IsChecked().Value())
+                ns->skip.insert(sup);
+            else
+                ns->skip.erase(sup);
+            refreshMark(static_cast<size_t>(ns->current));
+        });
         // `data` outlives the dialog (it is a local of this coroutine, which waits on ShowAsync below).
         for (auto* box : { &tbNotSold, &tbUp, &tbDown })
             box->TextChanged([saveCurrent](Windows::Foundation::IInspectable const&, Controls::TextChangedEventArgs const&) { saveCurrent(); });
-        list.SelectionChanged([ns, list, tbNotSold, tbUp, tbDown, title, &data](Windows::Foundation::IInspectable const&, Controls::SelectionChangedEventArgs const&) {
+        list.SelectionChanged([ns, list, tbNotSold, tbUp, tbDown, title, skipBox, &data](Windows::Foundation::IInspectable const&, Controls::SelectionChangedEventArgs const&) {
             const int idx = list.SelectedIndex();
             if (idx < 0 || static_cast<size_t>(idx) >= data.size())
                 return;
@@ -3266,6 +3299,7 @@ namespace winrt::FishBalanceWinUI::implementation
             tbNotSold.Text(hstring{ n.notSold });
             tbUp.Text(hstring{ n.up });
             tbDown.Text(hstring{ n.down });
+            skipBox.IsChecked(ns->skip.count(sg.supplier) > 0);
             ns->loading = false;
         });
         nextBtn.Click([list, count = data.size()](Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
@@ -3287,6 +3321,7 @@ namespace winrt::FishBalanceWinUI::implementation
         Controls::StackPanel right;
         right.Spacing(12);
         right.Children().Append(title);
+        right.Children().Append(skipBox);
         right.Children().Append(tbNotSold);
         right.Children().Append(upDown);
         right.Children().Append(hint);
@@ -3336,21 +3371,35 @@ namespace winrt::FishBalanceWinUI::implementation
         if (result == Controls::ContentDialogResult::Primary)
         {
             saveCurrent();
-            RunEmailSuppliers(ns->notes);
+            RunEmailSuppliers(ns->notes, ns->skip);
         }
         else if (result == Controls::ContentDialogResult::Secondary)
-            RunEmailSuppliers(std::map<std::wstring, EmailNotes>());
+            RunEmailSuppliers(std::map<std::wstring, EmailNotes>(), ns->skip); // Skip - no notes still keeps the "don't email" ticks
     }
 
     // Same flow and wording as the Win32 app's DoEmailSuppliers: one mailto: draft per supplier in the default mail
     // app, one at a time with a confirmation between each (several mail clients mishandle a second compose request).
     // `notes` = the optional per-supplier notes from the dialog above (empty = none).
-    void MainWindow::RunEmailSuppliers(const std::map<std::wstring, EmailNotes>& notes)
+    void MainWindow::RunEmailSuppliers(const std::map<std::wstring, EmailNotes>& notes, const std::set<std::wstring>& dontEmailToday)
     {
         auto data = BuildBreakdownData(m_entries);
         if (data.empty())
         {
             MessageBoxW(Hwnd(), L"There are no entries to email yet.", L"Email Suppliers", MB_OK | MB_ICONINFORMATION);
+            return;
+        }
+        // v0.27.0: leave out the suppliers ticked "Don't email this supplier today" (this run only).
+        std::vector<std::wstring> notEmailed;
+        for (const SupplierGroup& sg : data)
+            if (dontEmailToday.count(sg.supplier))
+                notEmailed.push_back(sg.supplier);
+        data = SuppliersToEmail(data, dontEmailToday);
+        if (data.empty())
+        {
+            MessageBoxW(Hwnd(),
+                        (L"None of the suppliers on this sheet are being emailed:\n\n" + BulletList(notEmailed) +
+                         L"\nUntick \"Don't email this supplier today\" on the notes screen (or clear \"Don't email\" in Manage Names) to email them.").c_str(),
+                        L"Email Suppliers", MB_OK | MB_ICONINFORMATION);
             return;
         }
         const EmailWording wording = EmailWordingFromSettings(g_user, m_entries, TodaySimple()); // step 14: sheet date + your wording
@@ -3366,7 +3415,7 @@ namespace winrt::FishBalanceWinUI::implementation
         for (const SupplierGroup& sg : data)
         {
             auto it = m_supplierEmails.find(sg.supplier);
-            if (it == m_supplierEmails.end() || it->second.empty())
+            if (it == m_supplierEmails.end() || !HasEmailAddress(it->second))
                 withoutEmail.push_back(sg.supplier);
         }
 
@@ -3385,6 +3434,8 @@ namespace winrt::FishBalanceWinUI::implementation
                     gmsg += L"  - " + s + L"\n";
                 gmsg += L"\n";
             }
+            if (!notEmailed.empty())
+                gmsg += L"Not emailing (left out):\n" + BulletList(notEmailed) + L"\n"; // v0.27.0
             gmsg += L"Continue?";
             if (MessageBoxW(Hwnd(), gmsg.c_str(), L"Email Suppliers - Gmail", MB_YESNO | MB_ICONQUESTION) != IDYES)
                 return;
@@ -3446,6 +3497,8 @@ namespace winrt::FishBalanceWinUI::implementation
                 msg += L"  - " + s + L"\n";
             msg += L"\n";
         }
+        if (!notEmailed.empty())
+            msg += L"Not emailing (left out):\n" + BulletList(notEmailed) + L"\n"; // v0.27.0
         msg += L"Continue?";
         if (MessageBoxW(Hwnd(), msg.c_str(), L"Email Suppliers", MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;

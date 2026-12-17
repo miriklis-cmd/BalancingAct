@@ -2246,6 +2246,111 @@ inline bool LooksLikeEmail(const std::wstring& email) {
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// v0.27.0: several addresses per supplier, and a "don't email" setting.
+// A supplier's email field holds the addresses separated by commas or semicolons (or spaces) - the FIRST is the To address, any
+// others are Cc - and may start with "!" meaning "don't email this supplier" (the addresses, if any, are kept). The field is
+// still one text value, so everything that already stores, renames, merges, syncs and undoes a supplier's email carries the
+// setting along. Every address is checked one by one with LooksLikeEmail, so nothing can slip an extra header or recipient in.
+// ---------------------------------------------------------------------------
+static const size_t kMaxEmailFieldLength = 400;
+static const size_t kMaxEmailAddresses = 5;
+
+struct EmailField {
+    bool dontEmail = false;
+    std::vector<std::wstring> addresses; // first = To, the rest = Cc
+};
+struct EmailFieldParse {
+    bool ok = false;          // false: something in the text is not a valid address (field.dontEmail is still filled in)
+    EmailField field;
+    std::wstring error;       // user-facing reason when !ok
+};
+
+inline EmailFieldParse ParseEmailField(const std::wstring& text) {
+    EmailFieldParse r;
+    size_t i = 0;
+    while (i < text.size() && static_cast<unsigned>(text[i]) <= 0x20) i++;
+    if (i < text.size() && text[i] == L'!') { r.field.dontEmail = true; i++; }
+    std::vector<std::wstring> tokens;
+    std::wstring cur;
+    for (; i <= text.size(); i++) {
+        const bool end = (i == text.size());
+        const wchar_t c = end ? L',' : text[i];
+        if (end || c == L',' || c == L';' || static_cast<unsigned>(c) <= 0x20) {
+            if (!cur.empty()) { tokens.push_back(cur); cur.clear(); }
+        } else {
+            cur += c;
+        }
+    }
+    for (const std::wstring& t : tokens) {
+        if (!LooksLikeEmail(t)) { r.error = L"\"" + t + L"\" doesn't look like a valid email address."; return r; }
+        bool dup = false;
+        for (const std::wstring& a : r.field.addresses) {
+            if (a.size() != t.size()) continue;
+            bool same = true;
+            for (size_t k = 0; k < a.size(); k++) if (towlower(a[k]) != towlower(t[k])) { same = false; break; }
+            if (same) { dup = true; break; }
+        }
+        if (dup) continue; // the same address typed twice counts once
+        r.field.addresses.push_back(t);
+        if (r.field.addresses.size() > kMaxEmailAddresses) {
+            r.error = L"No more than " + std::to_wstring(kMaxEmailAddresses) + L" email addresses can be saved for one supplier.";
+            return r;
+        }
+    }
+    r.ok = true;
+    return r;
+}
+
+// "a@x.com; b@y.com" (no setting marker).
+inline std::wstring JoinEmailAddresses(const std::vector<std::wstring>& addresses) {
+    std::wstring o;
+    for (size_t i = 0; i < addresses.size(); i++) o += (i ? L"; " : L"") + addresses[i];
+    return o;
+}
+// The stored form: "!" first when the supplier is not emailed, then the addresses.
+inline std::wstring FormatEmailField(const EmailField& f) {
+    return (f.dontEmail ? std::wstring(L"!") : std::wstring()) + JoinEmailAddresses(f.addresses);
+}
+// True when the stored value holds at least one usable address (a bare "!" does not).
+inline bool HasEmailAddress(const std::wstring& stored) {
+    const EmailFieldParse p = ParseEmailField(stored);
+    return p.ok && !p.field.addresses.empty();
+}
+inline bool DontEmailSupplier(const std::wstring& stored) {
+    return ParseEmailField(stored).field.dontEmail;
+}
+// What the Manage Names list shows in its Email column.
+inline std::wstring EmailColumnText(const std::wstring& stored) {
+    const EmailFieldParse p = ParseEmailField(stored);
+    const std::wstring addrs = p.ok ? JoinEmailAddresses(p.field.addresses) : stored;
+    if (p.field.dontEmail) return addrs.empty() ? std::wstring(L"not emailed") : L"not emailed  (" + addrs + L")";
+    return addrs.empty() ? std::wstring(L"no email saved") : addrs;
+}
+
+// Email Suppliers: the suppliers that start ticked as "don't email today" (the ones marked so in Manage Names), and the list
+// of suppliers left after the user's final choice.
+inline std::set<std::wstring> DefaultDontEmailToday(const std::vector<SupplierGroup>& data,
+                                                    const std::map<std::wstring, std::wstring>& storedEmails) {
+    std::set<std::wstring> skip;
+    for (const SupplierGroup& sg : data) {
+        auto it = storedEmails.find(sg.supplier);
+        if (it != storedEmails.end() && DontEmailSupplier(it->second)) skip.insert(sg.supplier);
+    }
+    return skip;
+}
+inline std::vector<SupplierGroup> SuppliersToEmail(const std::vector<SupplierGroup>& data, const std::set<std::wstring>& skip) {
+    std::vector<SupplierGroup> out;
+    for (const SupplierGroup& sg : data) if (!skip.count(sg.supplier)) out.push_back(sg);
+    return out;
+}
+// "  - A\n  - B\n" for a message box.
+inline std::wstring BulletList(const std::vector<std::wstring>& names) {
+    std::wstring o;
+    for (const std::wstring& n : names) o += L"  - " + n + L"\n";
+    return o;
+}
+
 // Result of building a mailto: URI - see BuildMailtoUri() below.
 struct MailtoBuildResult {
     bool ok = false;
@@ -2271,21 +2376,26 @@ struct MailtoBuildResult {
 inline MailtoBuildResult BuildMailtoUri(const std::wstring& email, const std::wstring& subject,
                                          const std::wstring& body) {
     MailtoBuildResult result;
-    std::wstring encodedEmail;
-    if (!email.empty()) {
-        if (!LooksLikeEmail(email)) {
-            result.error = L"This supplier's stored email address isn't valid, so the email "
-                            L"couldn't be opened. Fix it in Manage Names and try again.";
-            return result;
-        }
-        size_t at = email.find(L'@');
-        std::wstring localPart = email.substr(0, at);
-        std::wstring domain = email.substr(at + 1);
-        encodedEmail = UrlEncodeForMailto(localPart) + L"@" + UrlEncodeForMailto(domain);
+    // v0.27.0: `email` may hold several addresses - the first is the To address, the others go in cc=. Each is validated and
+    // percent-encoded on its own, so none of them can add a parameter or another recipient of its own.
+    const EmailFieldParse parsed = ParseEmailField(email);
+    if (!parsed.ok) {
+        result.error = L"This supplier's stored email address isn't valid, so the email "
+                        L"couldn't be opened. Fix it in Manage Names and try again.";
+        return result;
+    }
+    auto encodeAddress = [](const std::wstring& a) {
+        const size_t at = a.find(L'@');
+        return UrlEncodeForMailto(a.substr(0, at)) + L"@" + UrlEncodeForMailto(a.substr(at + 1));
+    };
+    std::wstring encodedEmail, cc;
+    for (size_t i = 0; i < parsed.field.addresses.size(); i++) {
+        if (i == 0) encodedEmail = encodeAddress(parsed.field.addresses[i]);
+        else cc += (cc.empty() ? L"" : L",") + encodeAddress(parsed.field.addresses[i]);
     }
     result.ok = true;
-    result.uri = L"mailto:" + encodedEmail + L"?subject=" + UrlEncodeForMailto(subject) +
-                 L"&body=" + UrlEncodeForMailto(body);
+    result.uri = L"mailto:" + encodedEmail + L"?" + (cc.empty() ? std::wstring() : L"cc=" + cc + L"&") + L"subject=" +
+                 UrlEncodeForMailto(subject) + L"&body=" + UrlEncodeForMailto(body);
     return result;
 }
 
@@ -2788,7 +2898,8 @@ inline EmlBuildResult BuildSupplierEml(const SupplierGroup& sg, int currentHour,
                                        const EmailWording& wording = EmailWording()) {
     // unsent=false (the Gmail API path): the same message without the "X-Unsent: 1" line - Gmail makes it a draft itself.
     EmlBuildResult r;
-    if (!email.empty() && !LooksLikeEmail(email)) {
+    const EmailFieldParse parsedTo = ParseEmailField(email); // v0.27.0: first address = To, the others = Cc
+    if (!parsedTo.ok) {
         r.error = L"The email address saved for this supplier doesn't look valid (" + email + L"). Fix it in Tools > Manage Names.";
         return r;
     }
@@ -2830,7 +2941,14 @@ inline EmlBuildResult BuildSupplierEml(const SupplierGroup& sg, int currentHour,
     noteBlock(L"DOWN:", wording.notes.down);
     h += L"<p>" + htmlLines(SignOffBlock(wording)) + L"</p></body></html>\r\n";
 
-    r.content = std::string(unsent ? "X-Unsent: 1\r\n" : "") + "To: " + PortableWToUtf8(email) + "\r\nSubject: " + subjHeader +
+    std::string recipients = "To: " + PortableWToUtf8(parsedTo.field.addresses.empty() ? std::wstring() : parsedTo.field.addresses[0]) + "\r\n";
+    if (parsedTo.field.addresses.size() > 1) {
+        std::vector<std::wstring> ccList(parsedTo.field.addresses.begin() + 1, parsedTo.field.addresses.end());
+        std::wstring ccText;
+        for (size_t i = 0; i < ccList.size(); i++) ccText += (i ? L", " : L"") + ccList[i];
+        recipients += "Cc: " + PortableWToUtf8(ccText) + "\r\n";
+    }
+    r.content = std::string(unsent ? "X-Unsent: 1\r\n" : "") + recipients + "Subject: " + subjHeader +
                 "\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" +
                 PortableWToUtf8(h);
     r.ok = true;

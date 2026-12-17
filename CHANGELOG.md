@@ -30,6 +30,27 @@ for prime time (released).
 ### Tooling
 - New `tools\stage0_scan_fbd.ps1`: read-only scan of `.fbd` files (counts, date and kgs/price statistics, hashes; prints no supplier, species, note or per-row price). Not yet run or tested on Windows.
 
+## [0.27.2] - 2026-12-17
+
+Documents only; no behaviour change.
+
+- Testing.md: ticked the checks Jack confirmed in chat (0.25.60, 0.26.0, 0.26.1, 0.26.4). ROADMAP.md status block updated to match. 0.26.2 is left open because the chat did not say which of its checks were run.
+
+## [0.27.1] - 2026-12-17
+
+Documents only; no behaviour change (the exe differs from 0.27.0 only in its version number).
+
+- ROADMAP.md: new "Status at a glance" block at the top (built / built but unticked / still to build / Jack's side); stale notes removed (shared names.txt "still to build", "decide with the second-PC install"); production bar marked with what is done.
+- Testing.md: removed a damaged "0.25.49 checks" block and an exact duplicate of the 0.25.46-0.25.48 checks (the real 0.25.49 section is unchanged).
+
+## [0.27.0] - 2026-12-17
+### Added (both apps)
+- **Several email addresses for a supplier.** In Manage Names the Email box now takes more than one address, separated by commas or semicolons (for example `jo@abc.com; pat@abc.com`). The first address is the To address and the others are Cc, for all three email modes (Gmail drafts, Outlook .eml and the mail-app link). Each address is checked on its own, the same address typed twice counts once, up to 5 addresses, and the text is tidied when saved. A supplier with one address works exactly as before.
+- **"Don't email" for a supplier.** A tick box beside the Email box in Manage Names (saved straight away). A supplier ticked this way is left out of Email Suppliers. It can be ticked with no address saved yet, and a supplier with no address that is NOT ticked still gets a draft with the To line blank, as before. The setting is kept with the supplier's email in the names list, so it follows renames, merges, undo and the shared names list.
+- **"Don't email this supplier today"** on the Email Suppliers notes screen: a tick box for each supplier, starting from the Manage Names setting, so you can skip a usual supplier today or email a usually-skipped one today. It applies to this run only (nothing is remembered), and "Skip - no notes" keeps the ticks. The supplier list shows "(not emailing)" or "(no address)" beside each supplier. The confirmation message lists who is being left out, and if nobody is left to email it says so.
+- Everything goes through shared code (`ParseEmailField` and friends in `src/core/FishBalanceCore.h`, unit tested). 456 unit tests.
+- Note: an older build reading a names list with several addresses or the "Don't email" mark would drop them when it saved, so use the new build on every PC (only one PC has the app at the moment).
+
 ## [0.26.5] - 2026-12-17
 ### Changed (both apps)
 - **Printout, after the staff's feedback:** no coloured band on the supplier Total row any more - just that row in bold (everything else, including species totals, is plain) with a thin black line under it. The supplier's name stays bold. (The Excel export keeps its blue-grey shading.)
