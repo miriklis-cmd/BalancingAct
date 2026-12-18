@@ -63,3 +63,6 @@ libcrypto*.dll
 libintl*.dll
 libiconv*.dll
 fbm_loader
+
+# v0.28.25: a PC's private tunnel key (lives in %LOCALAPPDATA%, but never commit one by accident)
+tunnel_key*

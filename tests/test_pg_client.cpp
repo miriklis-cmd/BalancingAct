@@ -90,6 +90,8 @@ TEST_SUITE("PgClient - connection check") {
         CHECK(g.asked["connect_timeout"] == "5");
         CHECK(g.asked["client_encoding"] == "UTF8");
         CHECK(g.asked["application_name"] == "FishBalance");
+        CHECK(g.asked["hostaddr"] == g.asked["host"]);   // numeric address, no name look-up
+        CHECK(g.asked["gssencmode"] == "disable");   // 0.28.20: libpq's Kerberos look-up crashed on a real PC
         CHECK(g.asked["options"].find("default_transaction_read_only=on") != std::string::npos);
         CHECK(g.asked["options"].find("statement_timeout") != std::string::npos);
     }
@@ -169,6 +171,12 @@ TEST_SUITE("PgClient - connection check") {
         CHECK(PgFriendlyConnectError("FATAL:  permission denied for database \"fbm_live\"").find("not allowed") != std::string::npos);
         CHECK(PgFriendlyConnectError("FATAL:  database \"nope\" does not exist").find("does not exist") != std::string::npos);
         CHECK(PgFriendlyConnectError("timeout expired").find("tunnel") != std::string::npos);
+        // libpq reports its secure and plain attempts separately: the same line twice is shown once
+        const std::string twice = PgFriendlyConnectError("connection failed: FATAL:  password authentication failed\nconnection failed: FATAL:  password authentication failed\n");
+        CHECK(twice.find("password was rejected") != std::string::npos);
+        CHECK(twice.find("FATAL", twice.find("FATAL") + 1) == std::string::npos);
+        CHECK(PgDedupeLines("a\nb\na\n\nb \nc") == "a\nb\nc");
+        CHECK(PgDedupeLines("") == "");
         CHECK(PgFriendlyConnectError("SSL error: certificate verify failed").find("secure connection") != std::string::npos);
         CHECK(PgFriendlyConnectError("something odd").find("failed") != std::string::npos);
         CHECK(PgFriendlyConnectError("").find('[') == std::string::npos);

@@ -30,6 +30,82 @@ for prime time (released).
 ### Tooling
 - New `tools\stage0_scan_fbd.ps1`: read-only scan of `.fbd` files (counts, date and kgs/price statistics, hashes; prints no supplier, species, note or per-row price). Not yet run or tested on Windows.
 
+## [0.28.28] - 2026-12-19
+
+- `stage5d_dell.sh verify`, sudo check: Jack's real Linux Dell (Linux Mint) gives EVERY ordinary user four helper commands without a password (`mintdrivers-*`, `mint-refresh-cache`, `dpkg_lock_check.sh`), set by the system in sudoers. That is not a right of the tunnel account, and the nologin shell means it cannot run them, but 0.28.27 called it a problem. The check now compares the account with an unrelated ordinary account (`nobody`) and with the sudoers files: only rules that are the account's own (named, via a group, or anything beyond what everyone gets) fail. Rehearsed: Mint-style rules for everyone pass; a rule naming the account, a rule through an extra group, and full sudo each fail.
+
+## [0.28.27] - 2026-12-19
+
+- `stage5d_dell.sh verify`: the sudo check read only the first 3 lines of `sudo -l -U`, so on the real Linux Dell (Ubuntu's sudo defaults print first) it missed the "is not allowed to run sudo" line and reported a false PROBLEMS FOUND. It now reads the whole answer and prints it if it cannot confirm "not allowed". Found by Jack's real run (checks 1 and 2 passed on the Linux Dell first).
+
+## [0.28.26] - 2026-12-19
+
+- Step 5d, after BinTracker's review (no objection; two refinements, both done). `tools/stage5d_dell.sh` gains `verify` (read-only proof on the real machine: nologin shell, no usable password, only its own group, no sudo, file modes, nothing else in `.ssh`, every key line restricted, and no other way in: no key command, no certificate authority, no principals file, no host-based or empty-password login, no `authorized_keys2`), and `setfrom <label>` (change a key's allowed addresses without pasting the key again). `create` and `undo` now print a before/after snapshot (every other user and group, open SSH connections, PostgreSQL listening and service) and say whether anything else changed. `addkey` recommends the PC's own Tailscale address followed by /32 and warns about wide ranges. The default allowed address is now only the Lenovo's Tailscale /32; the app will connect to the Linux Dell's Tailscale address, which works the same at home and at work.
+- Rehearsed again on a real OpenSSH server: `verify` passes on a clean account and fails (rc 1) on each of seven planted problems (an unrestricted key line, a `command=` option, a stray file in `.ssh`, sudo group, a real password, `TrustedUserCAKeys`, `AuthorizedKeysCommand`); `setfrom` locks a key out and back in.
+- The proposal (`STAGE5D_TUNNEL_ACCOUNT_PROPOSAL.md`) records the review outcome, how an address change is handled, and the verification steps. Testing.md "0.28.26 checks" replaces the 0.28.25 list (17 checks).
+
+## [0.28.25] - 2026-12-19
+
+- **Step 5d written (nothing created on the Linux Dell yet).** `tools/stage5d_dell.sh` (`check`, `create`, `addkey`, `list`, `removekey`, `undo`): makes the locked-down `fbm-tunnel` account (no password, nologin shell, own group only) and installs one restricted key per PC: `restrict,port-forwarding,permitopen="127.0.0.1:5432",from="<networks>"`. It never changes global SSH, the firewall, Tailscale or PostgreSQL, never restarts anything, only reads public keys you paste, and its read-only `check` stops with BLOCKED if SSH's own rules would refuse a new account. `tools/stage5d_pc.ps1`: makes the PC's key pair (private key in `%LOCALAPPDATA%\BalancingAct\` with only that Windows user allowed to read it) and prints the public line. `.gitignore` also excludes `tunnel_key*`.
+- Rehearsed on a real OpenSSH server here: account and key lines written correctly; key not installed refused; no shell; no commands; tunnel to the database port works; another port, another host, scp and sftp refused; a key from the wrong network refused; `removekey` locks a PC out; `undo` removes the account and leaves the rest alone; `check` reports BLOCKED when an `AllowUsers` list would exclude the account.
+- Jack's decisions (2026-12-19): account name `fbm-tunnel` OK; no passphrase on PC keys OK; keys limited to the shop network and Tailscale (yes); the Lenovo only for now.
+
+## [0.28.24] - 2026-12-18
+
+- Docs only. New `STAGE5D_TUNNEL_ACCOUNT_PROPOSAL.md`: the proposal for step 5d (a locked-down Linux account, `fbm-tunnel`, with one restricted key per PC that can only forward to PostgreSQL on the Linux Dell and do nothing else), its restrictions, how to revoke, the read-only checks before creation, the F1 to F10 tests, and the decisions Jack must make. Nothing is created on the Linux Dell; the scripts come after approval.
+
+## [0.28.23] - 2026-12-18
+
+- Docs only. Testing record: the seven 0.28.22 checks passed (password per database, plain-words result, single error line). Notes added: all of step 5c was tested at home over Tailscale (the tunnel to the Linux Dell at work worked from home), and `database.txt` was found at `%LOCALAPPDATA%\BalancingAct\` (the packaged app is not redirected).
+
+## [0.28.22] - 2026-12-18
+
+- **Each database keeps its own password.** Settings > Data & about: switching between Test and Live now clears the password box and shows that database's own saved-password hint; what you had typed for the other one is kept aside until OK or Cancel. Before, one saved password was shared, so Live would have tried the Test user's password. `database.txt` now has `password.test=` and `password.live=` lines; the single `password=` line written by 0.28.13 to 0.28.20 is read as the Test password, so nothing needs re-entering.
+- The test result reads better: the server line is just "PostgreSQL 18.7", and the last load shows as "18 Dec 2026, 1:07 pm" instead of a raw timestamp.
+- The technical part of a connection error is no longer printed twice (libpq reports its secure and plain attempts separately).
+- Tests: 527 portable cases (was 522): per-database passwords, the old file format, the shortened server line, the friendly time, duplicate-line removal.
+- Testing record: step 5c checks 7 to 13 passed (Jack, 2026-12-18; check 7 pressed about 10 times, confirming the 0.28.20 crash fix).
+
+## [0.28.21] - 2026-12-18
+
+- Docs only. Testing record: step 5c check 7 passed on 0.28.20 (real connection through the tunnel as `fbm_read_test`: PostgreSQL 18.7, 3 days stored). Checks 8 to 13 still to run.
+
+## [0.28.20] - 2026-12-18
+
+- **Fix: pressing "Test database connection" crashed the WinUI app** (access violation inside `krb5_64.dll`, called from libpq). The debugger log showed the first press completing and the second crashing after libpq and its Kerberos DLLs had been unloaded and loaded again. Fixes: (1) libpq is now loaded once and kept loaded until the app closes; (2) the connection settings include `gssencmode=disable` (the app never uses Kerberos), so libpq never enters its Kerberos code; (3) `hostaddr` is passed so libpq does no host-name look-up (which also loaded Bonjour's name provider). New test lines in `test_pg_client.cpp`.
+
+## [0.28.19] - 2026-12-18
+
+- Docs only. Testing record for step 5c: checks 1 to 5 passed (WinUI builds after the 0.28.15 fix, the Settings block shows, the empty-password and library-missing messages are right, the library installed). libpq version 18.6 and its source recorded in ARCHITECTURE.md. Checks 6 to 13 (tunnel and real connection) are for Jack at work.
+
+## [0.28.18] - 2026-12-18
+
+- Fix: `tools/install_libpq.ps1` stopped with "Cannot convert value System.Object[] to type SwitchParameter" right after finding the library. PowerShell variable names are not case-sensitive, so my list variable `$all` clashed with the `-All` switch. Renamed (`$dllsInFolder`). It had found a 64-bit `libpq.dll` in pgAdmin 4's runtime folder.
+
+## [0.28.17] - 2026-12-18
+
+- Docs only. `tools/install_libpq.ps1` and Testing.md check 5 now give the command with `powershell -ExecutionPolicy Bypass -File` (Windows refused to run the unsigned script: "not digitally signed"), and say the WinUI app runs from the `AppX` folder under its build output, so the DLLs go there.
+
+## [0.28.16] - 2026-12-18
+
+- Docs only. Testing record: Jack's Win32 build and `run_tests.bat` passed on 0.28.14 (526 unit cases, 47 integration tests, including the 4 Windows-only cases). Unit count in ROADMAP updated to 526.
+
+## [0.28.15] - 2026-12-18
+
+- Fix: the WinUI build failed in `Forms/DatabaseSettings.cpp` (error C2187 at line 111). A helper's parameter was named `small`, which the Windows headers define as a macro (`#define small char`). Renamed. No other change. (The long list of "pch.h / DirectX / hstring" errors seen in the Visual Studio Error List are only the editor's own IntelliSense reading single files; the real build output is the one to send.)
+
+## [0.28.14] - 2026-12-18
+
+- Docs only. `STAGE5_CONNECTIVITY_PLAN.md` has a new section "Shared-server agreement with BinTracker": the rules agreed after BinTracker's reviewer checked what FBM created (no conflicts found), and exactly what the step 5d (tunnel account) and 5g (folder watcher) write-ups must contain before anything is built. Corrects my earlier over-broad rule about default privileges.
+
+## [0.28.13] - 2026-12-18
+
+- **Step 5c: "Test database connection" (WinUI).** Tools > Settings > Data & about has a new block, "Price-history database (read-only)": choose Test or Live, the tunnel port (default 15433) and the read-only user's password, then press **Test database connection**. The check runs in the background (the app never freezes if the tunnel is down), connects as `fbm_read_<env>`, asks one question and disconnects, then says in plain words either what is wrong (library missing, tunnel not open, password rejected, wrong database) or "Connected to the test database (read-only)", the server version, how many finalised days are stored and the date of the last load. Nothing else in the app uses the database yet; nothing is written to it.
+- The connection details are kept in a small private file, `%LOCALAPPDATA%\BalancingAct\database.txt` (not the data folder, not `settings.txt`, never in GitHub): environment, port, and the password encrypted with Windows' per-user protection (DPAPI), so it only opens for the same Windows login on the same PC. Host, database name and user name are not stored (the host is always the local end of the tunnel; the names follow from Test/Live).
+- New files: `src/data/DbConnectionFile.h` (portable rules, 12 new tests), `src/data/DbSecretWin.h` (Windows: DPAPI and the file, 3 Windows-only tests), `winui/.../Forms/DatabaseSettings.cpp` (the Settings block; unity-included before SettingsDialog.cpp, so the main WinUI file only gains two `#include` lines). `SettingsDialog.cpp` gains 4 lines. The Win32 app is unchanged (its database step is 5f).
+- New `tools/install_libpq.ps1`: copies `libpq.dll` and the DLLs it needs from a PostgreSQL install next to the app (shows the list and asks for YES first; checks 64-bit versus 32-bit). The DLLs are never committed.
+- Unit suite: 522 cases (was 510).
+
 ## [0.28.12] - 2026-12-18
 
 - Privacy tidy-up. Real values removed from everything that goes to GitHub: the Linux Dell's private network address (now `<LAN ADDRESS>` in the docs and `server-name` in code comments and in the two Settings example hints), and the database administrator's login name (now `<ADMIN LOGIN>` in the docs; the Stage 0, 2 and 5a scripts ask "Admin login name" when run, or read `FBM_ADMIN_USER`, and use `CURRENT_USER` inside the SQL). The only app change is the example text in the Settings page (Win32 and WinUI): `\\server-name\fbm` instead of a real address.

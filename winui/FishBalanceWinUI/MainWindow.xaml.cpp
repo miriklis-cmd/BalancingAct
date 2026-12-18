@@ -22,6 +22,8 @@
 #include "src/core/NameFindLogic.h"            // v0.26.0: the Find box rules in Manage Names (same code as the Win32 app)
 #include "src/data/OpenCheck.h"               // v0.25.60: "Saved <time>", PC name in the title bar, newer-copy warning at Open (same code as the Win32 app)
 #include "src/data/CentralCopy.h"             // v0.25.45: copy finalized days to the central folder (same code as the Win32 app)
+#include "src/data/PgClientWin.h"             // v0.28.13: libpq.dll loaded at run time (step 5c; only used by Settings > Data & about)
+#include "src/data/DbSecretWin.h"             // v0.28.13: the database connection file and Windows password protection (step 5c)
 #include "src/data/UserSettings.h"         // step 14: Tools > Settings values in settings.txt (same keys as the Win32 app)
 #include "src/services/GmailDraft.h"        // step 14: Gmail drafts. src/services/GmailDraft.cpp must be an item in the project (precompiled header: Not Using)
 #pragma comment(lib, "gdi32.lib")      // CreateDIBSection, TextOutW, StartDocW ... (a WinUI project does not link it by default)
@@ -39,6 +41,7 @@
 #include <functional>
 #include <initializer_list>
 #include <memory>
+#include <mutex>
 #include <cwctype>
 #include <ctime>
 #include <set>
@@ -488,6 +491,7 @@ namespace
     }
 }
 
+#include "Forms/DatabaseSettings.cpp"   // v0.28.13: the database block + Test button used by Settings (unity include)
 #include "Forms/SettingsDialog.cpp"   // D6: Tools > Settings + list text size (unity include, see the file header)
 
 namespace winrt::FishBalanceWinUI::implementation

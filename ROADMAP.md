@@ -11,11 +11,11 @@ status log, the Phase A-E plan of 2026-11-20, the price-history specs, the Bucke
 not yet in use. Real names, addresses and PC names are never written in the repository (it is public): use placeholders such
 as `TAILSCALE IP` and made-up supplier names.
 
-## Where we are (v0.28.12, 2026-12-18)
+## Where we are (v0.28.28, 2026-12-19)
 
 Two apps share the same logic in `src/` and `version.h`: the **Win32** app (`main.cpp`) and the **WinUI 3** app (`winui/`).
 Jack builds both on Windows (`build_msvc.bat`, `/W4 /WX`) and runs `run_tests.bat`. Claude has no Windows compiler, so every
-UI change reaches Jack unbuilt. Automated tests: **480 unit tests** (doctest), **47 Windows integration tests**, **4** out-of-process
+UI change reaches Jack unbuilt. Automated tests: **531 unit tests** (527 portable + 4 Windows-only) (doctest), **47 Windows integration tests**, **4** out-of-process
 UI-automation tests (`tests/ui_automation/`).
 
 ### Built
@@ -74,8 +74,8 @@ the unit tests. The Samba share works from the Lenovo over the LAN and over Tail
    at run time from the app's folder; the password is Windows-encrypted and kept in `%LOCALAPPDATA%\BalancingAct\`; the Linux Dell
    loads days by itself with a folder watcher plus an hourly safety check; a "Load now" button; the Win32 app (32-bit) reads the
    database too, after WinUI.
-   NEXT, each with Jack's go: **5a** read-only user (`tools/stage5a_dell.sh` and migration 0002; APPLIED to `fbm_test` and verified on 18.7 on 2026-12-18; only the real-login check 6 remains, Testing.md 0.28.8); **5b** library loader in the code (WRITTEN 0.28.11: `src/data/PgClient.h` and `PgClientWin.h`, 13 tests; the Windows half is first compiled by Jack's `run_tests.bat`); **5c** "Test database
-   connection" button in WinUI Settings; **5d** locked-down tunnel account, one key per PC; **5e** the app manages its own tunnel;
+   NEXT, each with Jack's go: **5a** read-only user (`tools/stage5a_dell.sh` and migration 0002; APPLIED to `fbm_test` and verified on 18.7 on 2026-12-18; real-login check 6 also passed, Testing.md 0.28.8: DONE); **5b** library loader in the code (WRITTEN 0.28.11: `src/data/PgClient.h` and `PgClientWin.h`, 13 tests; the Windows half is first compiled by Jack's `run_tests.bat`); **5c** "Test database
+   connection" button in WinUI Settings (WRITTEN 0.28.13: `DbConnectionFile.h`, `DbSecretWin.h`, `Forms/DatabaseSettings.cpp`, `tools/install_libpq.ps1`; TESTED and PASSED by Jack 2026-12-18, checks 1 to 13 of Testing.md 0.28.13; follow-up 0.28.22 (a password per database, plain-words result) also PASSED, 7 of 7; all of it tested at home over Tailscale); **5d** locked-down tunnel account, one key per PC (APPROVED by Jack 2026-12-19, scripts written and rehearsed 0.28.25, refined after BinTracker's review in 0.28.26 (`verify`, `setfrom`, Lenovo Tailscale /32 only): `tools/stage5d_dell.sh`, `stage5d_pc.ps1`; BinTracker's reviewer has no objection; Jack to run Testing.md 0.28.26; nothing created on the Linux Dell yet); **5e** the app manages its own tunnel;
    **5g** the folder watcher on the Linux Dell (own plan first); **5h** Load now button; **5f** the same for the Win32 app.
    Then Price Guide (item 8) and the first load of `fbm_live` (its own plan and go).
 8. **Price Guide tab (Stage 8) - COMMITTED, to be built after 5c; every item below is to be implemented** (Jack, 2026-12-18; all money

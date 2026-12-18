@@ -82,7 +82,27 @@ inline bool PgContains(const std::string& hay, const char* needle) { return hay.
 
 // A sentence a person can act on. The raw libpq text is appended in brackets so nothing is hidden. libpq's messages never contain
 // the password.
-inline std::string PgFriendlyConnectError(const std::string& raw) {
+// libpq tries a secure and then a plain connection and reports both: the same line twice. Keep each distinct line once.
+inline std::string PgDedupeLines(const std::string& raw) {
+    std::vector<std::string> seen;
+    std::string out;
+    size_t pos = 0;
+    while (pos <= raw.size()) {
+        size_t end = raw.find('\n', pos);
+        if (end == std::string::npos) end = raw.size();
+        std::string line = raw.substr(pos, end - pos);
+        pos = end + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty() || std::find(seen.begin(), seen.end(), line) != seen.end()) continue;
+        seen.push_back(line);
+        if (!out.empty()) out += "\n";
+        out += line;
+    }
+    return out;
+}
+
+inline std::string PgFriendlyConnectError(const std::string& rawIn) {
+    const std::string raw = PgDedupeLines(rawIn);
     std::string lead;
     if (PgContains(raw, "password authentication failed")) lead = "The database password was rejected. Check the user name and password.";
     else if (PgContains(raw, "permission denied for database") || PgContains(raw, "no pg_hba.conf entry")) lead = "That user is not allowed to use this database.";
@@ -113,6 +133,7 @@ struct PgParams {
 inline PgParams PgBuildParams(const PgConnectionSettings& s) {
     PgParams p;
     p.Add("host", s.host);
+    p.Add("hostaddr", s.host);   // the host is always a numeric address (the local end of the tunnel): no name look-up at all (a look-up loads every Winsock name provider on the PC, e.g. Bonjour's)
     p.Add("port", s.port);
     p.Add("dbname", s.dbname);
     p.Add("user", s.user);
@@ -120,6 +141,9 @@ inline PgParams PgBuildParams(const PgConnectionSettings& s) {
     p.Add("connect_timeout", std::to_string(s.connectTimeoutSeconds < 1 ? 1 : s.connectTimeoutSeconds));
     p.Add("application_name", "FishBalance");
     p.Add("client_encoding", "UTF8");
+    // We never use Kerberos. By default libpq looks for Kerberos credentials before connecting, and on Jack's PC that look-up crashed
+    // inside krb5_64.dll (access violation, 2026-12-18). Switching it off also skips the whole GSS code path.
+    p.Add("gssencmode", "disable");
     // belt and braces: even a user that could write is held read-only for this session, and a runaway query is cut off
     p.Add("options", "-c default_transaction_read_only=on -c statement_timeout=15000");
     return p;     // the caller calls Finish() once the object is where it will stay (the pointer lists point into the strings)

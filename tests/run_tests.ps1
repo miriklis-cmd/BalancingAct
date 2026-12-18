@@ -30,6 +30,7 @@ $sources = @(
     "test_sales_rows.cpp",
     "test_ingest_sql.cpp",
     "test_pg_client.cpp",
+    "test_db_connection_file.cpp",
     "test_gmail.cpp",
     "test_recovery_and_finalize.cpp",
     "test_phase2_numeric_and_layout.cpp",

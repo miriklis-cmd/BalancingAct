@@ -197,6 +197,8 @@ build_msvc.bat
 | `src/core/XlsxWriter.h`, `src/core/ReportSheets.h` | The Excel (.xlsx) writer and the four report sheets built from the entries |
 | `src/core/SalesRows.h` | Stage 4 (0.28.0): a finalised day to plain rows plus a fingerprint, SHA-256, and the Sales History counting rules (not used by the apps yet) |
 | `src/core/IngestSql.h` | Turns a finalised day into the SQL that stores it in PostgreSQL, and decides whether a day needs storing (new / changed / unchanged). Portable and tested; no database, no files. |
+| `tools/stage5d_dell.sh`, `tools/stage5d_pc.ps1` | Step 5d (0.28.25): the locked-down tunnel-only account on the Linux Dell and each PC's tunnel key. See `STAGE5D_TUNNEL_ACCOUNT_PROPOSAL.md` |
+| `src/data/DbConnectionFile.h`, `DbSecretWin.h` | Step 5c (0.28.13): the private per-user database connection file (`%LOCALAPPDATA%\BalancingAct\database.txt`: Test/Live, tunnel port, one password per database encrypted with Windows' per-user protection) and the plain-words result of "Test database connection". Used by WinUI Settings > Data & about (`Forms/DatabaseSettings.cpp`) |
 | `src/data/PgClient.h`, `PgClientWin.h` | Step 5b (0.28.11): talks to PostgreSQL through libpq loaded at run time from the app's folder; one read-only check of the database for the "Test database connection" button. Header-only; not used by any screen yet |
 | `src/core/GmailCore.h` | Gmail draft building (pure logic; the network part is `src/services/GmailDraft.*`) |
 | `src/data/NameSync.h`, `CentralCopy.h`, `OpenCheck.h` | Disk side of the shared name lists, the Finalise copy to the central folder, and the open-time check |

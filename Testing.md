@@ -34,6 +34,71 @@ Copy `tools/stage2_dell.sh` to the Linux Dell (same way as the Stage 0 script) a
 
 Result 2026-12-18 (Jack): checks 1-4 passed on PostgreSQL 18.7: 4 users, 2 databases (UTF8, en_AU.UTF-8), each app/owner user can connect only to its own database, temporary right gone (0), other databases untouched.
 
+## 0.28.27 note
+
+Checks 1 and 2 below PASSED on the real Linux Dell (2026-12-19, work). Check 3 first reported a false PROBLEMS FOUND for sudo because of a script bug (fixed in 0.28.27: copy the new `stage5d_dell.sh` over the old one and rerun `verify`). The account itself was confirmed: nologin, no usable password, own group only, modes good, no other way in.
+
+Update 0.28.28: check 3 on the real Linux Dell then showed four Linux Mint helper commands that EVERY user gets (set by the system). The account has no sudo rights of its own. `verify` now tells that apart (0.28.28); copy the newest `stage5d_dell.sh` over and rerun `verify`.
+
+## 0.28.26 checks (Step 5d: the tunnel-only account; D = run on the Linux Dell, P = run on the Lenovo in a NORMAL PowerShell)
+
+Nothing in the apps changed in 0.28.25 or 0.28.26 (no rebuild needed). Scripts: `tools/stage5d_dell.sh` and `tools/stage5d_pc.ps1`. Copy `stage5d_dell.sh` to the Linux Dell the same way as the earlier scripts (MobaXterm). `<server address>` = the Linux Dell's **Tailscale address** (the same address works at home and at work, and it is the one the app will use later). `<lenovo tailscale>` = the Lenovo's own Tailscale address: run `tailscale ip -4` on the Lenovo. All of F1 to F10 were rehearsed here on a scratch OpenSSH server; these checks are the proof on the REAL machine.
+
+Setup:
+- [ ] 1. **D** `bash stage5d_dell.sh check` (read only, asks your sudo password): ends `RESULT: READY - nothing global needs changing.` If it says BLOCKED or UNKNOWN, paste it to Claude and do nothing else.
+- [ ] 2. **D** `bash stage5d_dell.sh create`, type YES: shows the account line ending `/usr/sbin/nologin`, `groups: fbm-tunnel`, and `Nothing else changed: other users, groups, open SSH connections and PostgreSQL are as before.`
+- [ ] 3. **D** `bash stage5d_dell.sh verify` (read only): ends `RESULT: VERIFIED - the account and its keys are locked down as intended, and no other way in was found.` Paste me the whole output either way.
+- [ ] 4. **P** `powershell -ExecutionPolicy Bypass -File .\tools\stage5d_pc.ps1 -Label lenovo`: prints one public line starting `ssh-ed25519` and a fingerprint. (The private key stays in `%LOCALAPPDATA%\BalancingAct\tunnel_key`; never paste that.)
+- [ ] 5. **D** `bash stage5d_dell.sh addkey lenovo`: paste the public line; for "Allowed networks" type ONLY the Lenovo's Tailscale address followed by /32 (for example `<lenovo tailscale>/32`); type YES. Ends `Added. 'lenovo' can now open a tunnel...`
+- [ ] 6. **D** `bash stage5d_dell.sh list` then `bash stage5d_dell.sh verify` again: the list shows `fbm-lenovo`, a fingerprint, `permitopen="127.0.0.1:5432"` and the one /32 address; verify says VERIFIED and "restrict + port-forwarding + only 127.0.0.1:5432 (has a network limit)".
+
+Tests (in PowerShell set `$key = "$env:LOCALAPPDATA\BalancingAct\tunnel_key"` first):
+- [ ] 7. **P** F1, a key that is not installed is refused: `ssh-keygen -q -t ed25519 -f "$env:TEMP\fbm_throwaway"` (press Enter twice for no passphrase), then `ssh -o IdentitiesOnly=yes -i "$env:TEMP\fbm_throwaway" fbm-tunnel@<server address> true`. Expect `Permission denied (publickey)`.
+- [ ] 8. **P** F2, no shell: `ssh -i $key fbm-tunnel@<server address>`. Expect `This account is currently not available.` and it closes at once.
+- [ ] 9. **P** F3, no commands: `ssh -i $key fbm-tunnel@<server address> whoami`. Expect the same message, and NO user name printed.
+- [ ] 10. **P** F4, the allowed tunnel works: `ssh -N -i $key -L 15433:127.0.0.1:5432 fbm-tunnel@<server address>` (window stays open, nothing printed), then in the app press Test database connection. Expect "Connected to the test database (read-only)". Close the tunnel window (Ctrl+C).
+- [ ] 11. **P** F5, another port is refused: `ssh -N -i $key -L 15450:127.0.0.1:22 fbm-tunnel@<server address>`; in a SECOND PowerShell run `curl.exe -s --max-time 5 http://127.0.0.1:15450`. Expect the first window to print `administratively prohibited` and curl to get nothing. Ctrl+C the tunnel.
+- [ ] 12. **P** F6, another machine is refused: same as 11 but `-L 15451:1.1.1.1:80` and `curl.exe -s --max-time 5 http://127.0.0.1:15451`. Expect `administratively prohibited`. Ctrl+C.
+- [ ] 13. **P** F7, no file copy: `scp -i $key "$env:windir\win.ini" fbm-tunnel@<server address>:/tmp/x`. Expect a failure message (not a successful copy).
+- [ ] 14. **P** F8, from HOME over Tailscale: repeat check 10. Expect it to connect. (Do this when you are at home. If you did checks 7 to 13 at home already, this is already covered: tell me.)
+- [ ] 15. **P** F9, at WORK: repeat check 10 using the same Tailscale address. Expect it to connect. (Do this when you are at work. The shop-network address is deliberately NOT allowed, so only Tailscale works.)
+- [ ] 16. **D+P** The network limit really works: `bash stage5d_dell.sh setfrom lenovo` and type `10.1.2.3/32`, YES. Then `ssh -i $key fbm-tunnel@<server address> true` must say `Permission denied (publickey)`. Then `setfrom lenovo` again with the Lenovo's real address `<lenovo tailscale>/32`, YES, and the same ssh command says `This account is currently not available.` (the key is accepted again, but there is still no shell).
+- [ ] 17. **D+P** F10, revoking works and nothing else is disturbed: `bash stage5d_dell.sh addkey throwaway` with the public line from `Get-Content "$env:TEMP\fbm_throwaway.pub"` and networks `<lenovo tailscale>/32`; then `ssh -i "$env:TEMP\fbm_throwaway" fbm-tunnel@<server address> true` says `not currently available` (accepted, no shell). Then `bash stage5d_dell.sh removekey throwaway` and the same ssh command says `Permission denied (publickey)`. Finally `list` shows only `fbm-lenovo`, your own login still works, and the app's Test button still connects through the Lenovo's tunnel.
+
+After the tests, tell me which passed. Then the next step is 5e (the app opens the tunnel itself).
+
+## 0.28.22 checks (the password per database, plain-words result, no doubled error line; U = WinUI app) - ALL 7 PASSED 2026-12-18 23:34 (Jack, at home on the Lenovo over Tailscale)
+
+Build 0.28.22, check `libpq.dll` is still in the `AppX` folder, open the tunnel.
+
+- [x] 1. **W** and **U** both build; `run_tests.bat` passes.
+- [x] 2. **U** Press Test database connection with the right password. The server line is just "Server: PostgreSQL 18.7" and the last load reads like "Last load: 18 Dec 2026, 1:07 pm."
+- [x] 3. **U** Your saved password still works with the box blank (the old single saved password is now treated as the Test database's).
+- [x] 4. **U** Type a few letters in the password box, choose Live database: the box clears, and the grey hint is empty (no Live password saved). Choose Test again: your typed letters come back, and nothing was lost.
+- [x] 5. **U** On Test with the box blank the hint says "(saved - leave blank to keep it)"; on Live it does not.
+- [x] 6. **U** With a wrong password the error shows its technical line ONCE (it used to be printed twice).
+- [x] 7. **U** Press OK, reopen Settings, then open `%LOCALAPPDATA%\BalancingAct\database.txt` in Notepad: the password line now starts `password.test=` (not just `password=`). Do not paste it.
+
+## 0.28.13 checks (Step 5c: Test database connection; U = WinUI app; D = Linux Dell; the Win32 app is unchanged)
+
+**Where it was tested:** all of 5c (checks 1 to 13) and the 0.28.22 follow-up were done by Jack at HOME on the Lenovo, with the tunnel going over Tailscale to the Linux Dell at work. So the home route is proven for the read-only connection; the at-work route differs only in the address typed in the tunnel command.
+
+Needs the test database from steps 4 and 5a (`fbm_test` loaded, `fbm_read_test` created with its password). Do these in order.
+
+- [x] 1. **W** and **U** `build_msvc.bat` and the WinUI build (x64) both build with no errors or warnings. **W half PASSED 2026-12-18 22:51 (Jack, on 0.28.14: Win32 built, `run_tests.bat` 526 unit cases and 47 integration tests passed, including the 4 Windows-only cases for the password protection and `libpq.dll` loading). U half PASSED 2026-12-18 (Jack: the WinUI app built after the 0.28.15 fix for the `small` macro clash that broke 0.28.14).** (`run_tests.bat` is assumed to pass; it now has 12 more cases and 3 Windows-only ones.)
+- [x] 2. **U** (PASSED 2026-12-18, Jack) Tools > Settings > Data & about, scroll down: a block "Price-history database (read-only)" with Test database / Live database (Test selected), a Port box showing 15433, a password box, and a button "Test database connection". Nothing is cut off at the right or bottom.
+- [x] 3. **U** (PASSED 2026-12-18, Jack) Press the button with the password box empty: "Not connected. Type the database password first." The app stays usable.
+- [x] 4. **U** (PASSED 2026-12-18, Jack, before the library was installed) Type any password and press the button (no DLL yet): "Not connected. libpq.dll was not found next to the app, so the database is not available."
+- [x] 5. **U** (PASSED 2026-12-18 23:00, Jack: needed `powershell -ExecutionPolicy Bypass -File`; script bug fixed in 0.28.18; found a 64-bit libpq.dll 18.6 in pgAdmin 4's runtime folder and copied 10 files into both the AppX folder and its parent) Close the app. In a normal PowerShell (not the Visual Studio one), from the project folder: `powershell -ExecutionPolicy Bypass -File .\tools\install_libpq.ps1 -AppFolder "<folder>"` (Windows blocks unsigned scripts, so the Bypass part is needed; it applies to that one run only). The app runs from the `AppX` folder under its build output (`winui\x64\Debug\FishBalanceWinUI\AppX`), so run it for that folder, and for its parent folder too. (To find that folder while the app is running: `Get-Process | Where-Object { $_.Path -like '*FishBalanceWinUI*' } | Select-Object Path`.) It lists 64-bit libpq files and asks for YES. If it finds nothing it says how to get the official PostgreSQL Windows zip; then re-run with `-From <that pgsql\bin folder>`. Paste me the file list and the "libpq.dll version" line it prints.
+- [ ] 6. **D/U** Open the SSH tunnel to the Linux Dell in a normal PowerShell and leave that window open: `ssh -N -L 15433:127.0.0.1:5432 <your Linux login>@<the Linux Dell's address>` (the same login and address you use for MobaXterm; 5432 is PostgreSQL's usual port; at home use the Tailscale address).
+- [x] 7. **U** (PASSED 2026-12-18 23:14 (Jack, on 0.28.20): "Connected to the test database (read-only)", PostgreSQL 18.7, 3 finalised days stored 2026-12-16 to 2026-12-18, last load 2026-12-18 13:07 +11. Jack pressed it about 10 times in a row with no crash, so the repeat-press crash fix is confirmed. Earlier note: first try on 0.28.19 CRASHED in krb5_64.dll on the SECOND press; fixed in 0.28.20: library kept loaded, gssencmode=disable, hostaddr; Jack to retry, and press the button several times in a row) Start the app, Settings > Data & about, Test selected, type the `fbm_read_test` password, press the button: "Connected to the test database (read-only)." then the server line, "3 finalised days are stored (2026-12-16 to 2026-12-18)." (or more if later days were loaded) and a "Last load" time.
+- [x] 8. **U** (PASSED 2026-12-18 23:19, Jack: "password rejected" sentence shown; the message printed the same technical line twice, fixed in 0.28.22) Type a wrong password: "Not connected. The database password was rejected..." and the button works again straight after.
+- [x] 9. **U** (PASSED 2026-12-18 23:19, Jack: "Cannot reach the database. Is the tunnel to the Linux Dell running?", Connection refused) Close the tunnel window (Ctrl+C) and press the button: "Not connected. Cannot reach the database. Is the tunnel to the Linux Dell running?" It answers within about 5 seconds and the window never freezes (try moving it while it waits).
+- [x] 10. **U** (PASSED 2026-12-18 23:19, Jack: a plain "Not connected" sentence, no crash. It said "password rejected for fbm_read_live": that is how PostgreSQL answers for a user that does not exist, so it is expected. Jack noted the password box did not clear when switching Test to Live: fixed in 0.28.22, one saved password per database) Choose Live database and test (tunnel open again): a plain "Not connected..." sentence (the live database and its user do not exist yet). No crash.
+- [x] 11. **U** (PASSED 2026-12-18 23:19, Jack: "working") Set it back to Test, type the password, press OK. Reopen Settings: the password box shows "(saved - leave blank to keep it)". With the box blank, the test still connects.
+- [x] 12. **U** (PASSED 2026-12-18 23:19, Jack: "working") Press Cancel after typing a different password: reopen Settings; nothing changed.
+- [x] 13. **U** (PASSED 2026-12-18 23:19, Jack: "working"; the file was `%LOCALAPPDATA%\BalancingAct\database.txt` itself, so the packaged app is not redirected) Look at `%LOCALAPPDATA%\BalancingAct\database.txt` in Notepad: lines `format=1`, `env=test`, `port=15433` and a long `password=` line of letters and digits (not your password). Look in your data folder: `settings.txt` has no database lines and there is no `database.txt` there. (Do not paste the password line anywhere.)
+
 ## 0.28.12 checks (privacy tidy-up)
 
 1. **W** Tools > Settings, Data page: the example under the central folder box now reads `\\server-name\fbm` (it used to show a real address).

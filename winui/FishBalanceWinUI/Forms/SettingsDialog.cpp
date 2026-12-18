@@ -239,6 +239,8 @@ namespace winrt::FishBalanceWinUI::implementation
         dataPage.Children().Append(tbCentral);
         dataPage.Children().Append(note(L"After a day is finalised and saved on this PC, a copy goes into the history folder there. "
                                         L"A different record for the same day is never replaced. The Supplier and Species lists are also kept in step with the other PC through its shared folder."));
+        auto dbPanel = MakeDatabasePanel();   // v0.28.13 (step 5c): Forms/DatabaseSettings.cpp
+        dataPage.Children().Append(dbPanel.panel);
         dataPage.Children().Append(label(L"Fish Balance Manager (WinUI) v" APP_VERSION, 24));
         dataPage.Children().Append(note(L"These settings are saved in settings.txt in the data folder and are shared with the Win32 app."));
 
@@ -306,6 +308,7 @@ namespace winrt::FishBalanceWinUI::implementation
 
         g_user = now;
         SaveUserSettings(autosave_shared::DataDir(), g_user);
+        const std::string dbProblem = dbPanel.Save();
         self->ApplyListTextSize();
         if (now.textPercent != before.textPercent)
         {
@@ -350,6 +353,9 @@ namespace winrt::FishBalanceWinUI::implementation
                 self->Recalculate();
             }
         }
-        self->SetStatus(L"Settings saved.", false);
+        if (dbProblem.empty())
+            self->SetStatus(L"Settings saved.", false);
+        else
+            self->SetStatus(L"Settings saved, but not the database details: " + Utf8ToW(dbProblem) + L".", true);
     }
 }

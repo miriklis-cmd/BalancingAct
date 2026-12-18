@@ -299,3 +299,12 @@ likely surfacing as confusing, hard-to-trace lost ListView theming
 rather than an obvious build error. Confirmed unused by checking all
 the build files directly (every build file referenced only `app_icon.rc`) before deleting -
 don't re-add it.
+
+## Database connection (v0.28.13, step 5c)
+
+- The WinUI Settings block "Price-history database" is built in `Forms/DatabaseSettings.cpp` (unity-included before `SettingsDialog.cpp`). The test runs on a background thread (`resume_background`, back on the screen thread with an `apartment_context`) so an unreachable tunnel never freezes the window. The button is taken from `sender` in its own handler (not captured) so the button and handler do not keep each other alive.
+- The password is never stored in `settings.txt` or the data folder. It is encrypted with `CryptProtectData` (current-user scope, fixed entropy string) and kept as hex in `%LOCALAPPDATA%\BalancingAct\database.txt`. Plain copies are wiped with `SecureZeroMemory` after use.
+- Never use `small`, `near`, `far`, `interface`, `min` or `max` as an identifier in code the WinUI build compiles: the Windows headers define them as macros (0.28.15: `small` broke the build).
+- libpq is loaded once per run and never unloaded (`g_pgLibrary` in `DatabaseSettings.cpp`): unloading it and loading it again crashed inside `krb5_64.dll` on the second press of the Test button (2026-12-18). `hostaddr` is passed so libpq does no host-name look-up (a look-up loads every Winsock name provider on the PC, e.g. Bonjour's `mdnsNSP.dll`).
+- Connection setting `gssencmode=disable` is mandatory: without it libpq calls into Kerberos (`krb5_64.dll`) before connecting and that crashed the app on the first real test (2026-12-18). Do not remove it.
+- `libpq.dll` is loaded from the exe's own folder by full path (`PgClientWin.h`). It is copied there by `tools/install_libpq.ps1`; it is a binary, ignored by git. libpq version actually used (recorded 2026-12-18): **18.6, 64-bit, copied by `install_libpq.ps1` from the `runtime` folder of the pgAdmin 4 install on the Lenovo** (10 files: libpq, libssl-3-x64, libcrypto-3-x64, libintl-8, libiconv-2, zlib1 and the 4 Kerberos DLLs). It must be kept in step with security fixes in PostgreSQL releases: pgAdmin updates will not update the copies already placed next to the app.

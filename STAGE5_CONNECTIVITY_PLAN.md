@@ -38,7 +38,7 @@ Background and the reasons behind the design are in POSTGRES_INTEGRATION_PROPOSA
 |---|---|---|---|---|
 | **5a** | Migration `0002` and a script that creates `fbm_read_test` / `fbm_read_live` and checks them | I write; you run on the Linux Dell, test first | verify output shows SELECT yes, everything else no, and can connect only to its own database | Linux Dell database only (new users) |
 | **5b** | Library loader (`src/data/PgClient.*`) that finds `libpq.dll` beside the exe and fails politely if absent; unit tests using a stand-in library, no database needed | I write and test here | unit tests pass; app behaviour unchanged | Repo only; not yet used by any screen |
-| **5c** | A "Test database connection" button in Settings (WinUI first): shows server version, the environment marker and how many days are stored | I write; you try it on the Lenovo through the existing pgAdmin tunnel, as the read-only test user | the button shows `fbm_test`, `test`, 3 days | An exe and the DLL files on the Lenovo; the private connection file |
+| **5c** (WRITTEN 0.28.13; Jack to run Testing.md 0.28.13) | A "Test database connection" button in Settings (WinUI first): shows server version, the environment marker and how many days are stored | I write; you try it on the Lenovo through the existing pgAdmin tunnel, as the read-only test user | the button shows `fbm_test`, `test`, 3 days | An exe and the DLL files on the Lenovo; the private connection file |
 | **5d** | The locked-down tunnel account and one key for the Lenovo, with the F1-F10 tests from proposal 4.3 (including that it can do nothing except forward) | I write the commands; you run them on the Linux Dell and the Lenovo | all ten tests give the expected result | One Linux account and its key file on the Dell |
 | **5e** | The app starts and stops the tunnel itself for each refresh (and kills it if the app crashes) | I write; you test on the Lenovo | the button works with no pgAdmin tunnel running; nothing left running afterwards | App only |
 | **5g** | The timer on the Linux Dell: loads new and changed days automatically (runs as the share's account, which holds the one write password in a file only it can read; logs every run; the Price Guide will show "last updated"). Own plan and approval before it is written. Can be done early, since it needs no PC change. | I write; you install on the Linux Dell, test first | a day finalised after the timer is installed appears in `fbm_test` without you doing anything | A timer and a protected password file on the Dell |
@@ -54,7 +54,9 @@ Yes, step 5f. The official PostgreSQL download is 64-bit only, so the 32-bit lib
 would not do that without being able to compile it myself, because the `/W4 /WX` build may flag size-conversion warnings I
 can't see from here. Whichever route, nothing in steps 5a to 5e depends on it.
 
-## Where the DLL files come from (to settle at step 5c, nothing downloaded yet)
+## Where the DLL files come from (settled at step 5c, 0.28.13)
+
+`tools/install_libpq.ps1` copies `libpq.dll` plus the DLLs it needs from a PostgreSQL install (or the official zip of the Windows binaries) into the app's folder, after showing the list and asking for YES, and refuses a library of the wrong 32/64-bit kind. The version actually used is printed by the script and goes into ARCHITECTURE.md once Jack has run it. Original reasoning:
 
 For the 64-bit library the choice is the PostgreSQL project's own Windows binaries (the zip from EnterpriseDB linked from
 postgresql.org), taking `libpq.dll` and the DLLs it needs. I checked the alternative of lifting DLLs out of Python packages:
@@ -82,3 +84,19 @@ D4 and D5 (location) are the open questions. Say "go" for step 5a (the read-only
 - Projection of next month's prices from this month so far (or from the same time last year, when that exists): shown as an estimate with its method and the number of days it rests on, and refused when there are too few days.
 - Ideas offered: best price by supplier for a species; "is this price normal" at Finalise; busiest days; top species and suppliers and their share; suppliers who have gone quiet; new suppliers; delivery frequency; fees and distributed product per supplier.
 - Rules that apply: price 0 (distributed) and fees are never in price figures; mixed lots never count toward a single species' price but do count in a supplier's dollars and kilos (BUSINESS_RULES.md).
+
+The step 5d proposal (account, key restrictions, forwarding limit, revocation, tests, decisions) is in `STAGE5D_TUNNEL_ACCOUNT_PROPOSAL.md`.
+
+## Shared-server agreement with BinTracker (review received 2026-12-18)
+
+BinTracker will use the same PostgreSQL server later. Its reviewer (ChatGPT) was given the list of everything FBM created and found no conflicts (based on our report, not a server audit). Rules both sides keep:
+
+1. **Independence.** Neither application alters the other's permissions, or introduces unapproved cross-application or shared-cluster privileges. FBM keeps to its own `fbm_` databases and roles. (My earlier wording "BinTracker must never create default privileges" was too broad: BinTracker may create its own roles and default privileges inside its own database and schema. Roles are cluster-wide objects; that is normal.)
+2. **No global changes without Jack's separate approval:** `postgresql.conf` and other PostgreSQL global resource settings, `pg_hba.conf` network rules, the firewall, global SSH settings, Tailscale.
+3. **Shared operating-system changes need Jack's separate approval, with the details written down first.** That covers the tunnel account (5d) and the folder watcher (5g).
+4. **Resources are limited** (4 CPUs, about 3.7 GiB memory, a mechanical disk). FBM keeps every connection pool, load, backup and background process small and bounded. Connection limits already set: owner 1, app 2, read 3 per environment.
+5. FBM's business rules, schema, migrations and `.fbd` handling stay FBM's decision; BinTracker needs to hear only about anything that touches shared infrastructure.
+
+**What the 5d write-up must contain before anything is created:** the account's permissions; key restrictions (forwarding only, no shell, no other forwarding); the exact forwarding destinations allowed (the local database port only); how a PC's key is revoked and the account removed.
+
+**What the 5g write-up must contain before anything is built:** which Linux account runs the watcher and its permissions; which folders it may read and write; which PostgreSQL credentials it uses and where they are stored; whether it needs a systemd service or other shared configuration; expected CPU, memory, disk and connection use; how it handles failures and restarts without constant polling (a path watcher that waits after the last change, an hourly safety check, a small bounded retry); and how to switch it off or remove it without affecting PostgreSQL or BinTracker. Small, FBM-specific, unprivileged, no new infrastructure.
