@@ -1,11 +1,11 @@
 # Setting up the file share on the Linux Dell
 
-**Status: a plan to review and run by hand. Nothing here has been run. Claude does not touch the Linux Dell.**
+**Status (2026-12-17): DONE and in use.** Written 2026-12-09 as a plan to run by hand; Parts 3 to 5 were run on 2026-12-09 and the share passed Part 6 from the Lenovo over the LAN (2026-12-09) and over Tailscale (2026-12-14). The HP test (Part 6 step 6) is still to do. See "What was actually done" below, which replaces the steps where they differ. Claude never touches the Linux Dell: Jack runs every command.
 Written 2026-12-09. See ROADMAP.md, "Plan agreed with Jack, 2026-12-09".
 
 ## What this is for
 
-The Linux Dell (Dell Vostro 3750 laptop, Linux Mint, PostgreSQL 18, 192.168.0.5 on the office network) gets one shared
+The Linux Dell (Dell Vostro 3750 laptop, Linux Mint, PostgreSQL 18, <LAN ADDRESS> on the office network) gets one shared
 folder that the HP and the Lenovo can reach. It holds:
 
 - the finalized days (`history`), copied there by the app after each Finalize;
@@ -38,7 +38,7 @@ tailscale status
 ls -la /srv
 ```
 
-What we want to know: the Linux version; the network address (expected 192.168.0.5 on the 192.168.0.0/24 network);
+What we want to know: the Linux version; the network address (expected <LAN ADDRESS> on the <LAN SUBNET> network);
 whether Samba is already installed (expected: not); how much free space there is; the current firewall rules; the Tailscale
 network interface name (expected `tailscale0`).
 
@@ -47,16 +47,16 @@ network interface name (expected `tailscale0`).
 | Item | Value | Why |
 |---|---|---|
 | Folder | `/srv/fbm` | outside anyone's home folder |
-| Share name | `fbm` (reached as `\\192.168.0.5\fbm`) | short; not listed when browsing the network |
+| Share name | `fbm` (reached as `\\<LAN ADDRESS>\fbm`) | short; not listed when browsing the network |
 | Account | `fbmshare`, a share-only account that cannot log in to the Linux Dell | not tied to your own login, and not joined to the 2008 R2 domain, so the share works even if the 2008 R2 Dell is off |
-| Who can connect | the office network 192.168.0.0/24 and Tailscale only | not the internet |
+| Who can connect | the office network <LAN SUBNET> and Tailscale only | not the internet |
 | Protocol | SMB 2.1 or newer, port 445 only | old SMB1 and NetBIOS are off |
 
 ### What Part 1 showed (2026-12-09)
 
 All as expected: Linux Mint 22.3, Samba not installed, `/srv` empty on the main disk (100 GB free), the firewall allows only SSH
 from the office network, Tailscale is `tailscale0`. **One thing to fix before the HP goes live:** the Linux Dell is on **Wi-Fi**
-(`wlp2s0b1`, 192.168.0.5); its cable port `enp4s0` is not connected. A file share on Wi-Fi works for testing but drops out more
+(`wlp2s0b1`, <LAN ADDRESS>); its cable port `enp4s0` is not connected. A file share on Wi-Fi works for testing but drops out more
 easily. Before real use: plug in the cable, and reserve the address in the router so it never changes (the router needs the
 network card's MAC address from `ip link show`). If the address changes, use the new one everywhere below.
 
@@ -81,10 +81,10 @@ Parts 3 to 5 were run on the Linux Dell and Part 6 steps 1 to 4 passed from the 
 - The original `/etc/samba/smb.conf` is saved as `/etc/samba/smb.conf.orig` (not `.bak-before-fbm`). Use `.orig` in Part 7.
 - The whole Samba file was written in one go instead of editing it, with `workgroup = WORKGROUP`, `server role = standalone server`, `map to guest = never`, `load printers = no`, and the share set to `browseable = yes`, `force user = fbmshare`, `force group = fbmshare`. `testparm -s` read it cleanly.
 - `nmbd` is disabled and `samba-ad-dc` is masked (installing Samba had switched both on).
-- Only the home-network firewall rule was added (`445/tcp` from 192.168.0.0/24). The `tailscale0` rule was not added.
+- Only the home-network firewall rule was added (`445/tcp` from <LAN SUBNET>). The `tailscale0` rule was not added.
 - Part 6 step 5 (Tailscale, `TAILSCALE IP`) passed on 2026-12-14 from the Lenovo: connect, list, copy in, delete. The Lenovo can use `\\TAILSCALE IP\fbm` as its central folder at work and at home (the Tailscale address does not change when the Linux Dell moves to a cable). The HP (no Tailscale) uses the LAN address.
 - Still to do: Part 6 step 6 (the HP).
-- The Linux Dell is still on Wi-Fi at 192.168.0.5. When it moves to a cable its address will change: reserve it in the router, then on each PC `net use \\<old address>\fbm /delete`, connect again with the new address, and change the address in Settings in both apps.
+- The Linux Dell is still on Wi-Fi at <LAN ADDRESS>. When it moves to a cable its address will change: reserve it in the router, then on each PC `net use \\<old address>\fbm /delete`, connect again with the new address, and change the address in Settings in both apps.
 
 ## Part 4 - the Samba settings
 
@@ -101,7 +101,7 @@ In the existing `[global]` section, add these lines (keep everything else as it 
    server min protocol = SMB2_10
    smb ports = 445
    disable netbios = yes
-   hosts allow = 127.0.0.1 192.168.0.0/24 100.64.0.0/10
+   hosts allow = 127.0.0.1 <LAN SUBNET> 100.64.0.0/10
    hosts deny = ALL
 ```
 
@@ -130,7 +130,7 @@ sudo systemctl disable --now nmbd
 ## Part 5 - the firewall (the Linux Dell currently denies everything not listed)
 
 ```
-sudo ufw allow from 192.168.0.0/24 to any port 445 proto tcp
+sudo ufw allow from <LAN SUBNET> to any port 445 proto tcp
 sudo ufw allow in on tailscale0 to any port 445 proto tcp
 sudo ufw status verbose
 ```
@@ -144,17 +144,17 @@ have it. Part 6 step 5 shows whether it matters.
 In a normal PowerShell window:
 
 ```
-net use \\192.168.0.5\fbm /user:fbmshare * /persistent:yes
-dir \\192.168.0.5\fbm
+net use \\<LAN ADDRESS>\fbm /user:fbmshare * /persistent:yes
+dir \\<LAN ADDRESS>\fbm
 ```
 
 The first command asks for the password (typed, not shown) and remembers it for this PC. Then check, in order:
 
 1. `dir` lists `history` and `shared`.
-2. Copy any small file in: `copy C:\Windows\win.ini \\192.168.0.5\fbm\history\test1.txt`
+2. Copy any small file in: `copy C:\Windows\win.ini \\<LAN ADDRESS>\fbm\history\test1.txt`
 3. Copy it again with the same name: it should ask or overwrite as you expect, and the file is still readable afterwards.
-4. Delete it: `del \\192.168.0.5\fbm\history\test1.txt`
-5. From the Lenovo at HOME (Tailscale on, office network not available), repeat steps 1-4 using the Linux Dell's Tailscale address in place of 192.168.0.5.
+4. Delete it: `del \\<LAN ADDRESS>\fbm\history\test1.txt`
+5. From the Lenovo at HOME (Tailscale on, office network not available), repeat steps 1-4 using the Linux Dell's Tailscale address in place of <LAN ADDRESS>.
 6. Then repeat on the HP.
 
 If Windows says the connection "requires signing" or "is not allowed", send Claude the exact message.
@@ -163,7 +163,7 @@ If Windows says the connection "requires signing" or "is not allowed", send Clau
 
 ```
 sudo systemctl disable --now smbd
-sudo ufw delete allow from 192.168.0.0/24 to any port 445 proto tcp
+sudo ufw delete allow from <LAN SUBNET> to any port 445 proto tcp
 sudo ufw delete allow in on tailscale0 to any port 445 proto tcp
 sudo smbpasswd -x fbmshare
 sudo cp /etc/samba/smb.conf.bak-before-fbm /etc/samba/smb.conf
@@ -178,4 +178,4 @@ The files in `/srv/fbm` stay until you delete them.
 - **Anyone using the HP or the Lenovo can reach the share** once the password is saved there. That is the same trust as the PCs
   themselves.
 - **If the Linux Dell is off,** Finalize still works (it saves on the PC first), and the copy happens when it is back.
-- The app's own checks (never overwrite a different file for the same day) are separate from this guide and come next.
+- The app's own checks (never silently replace a different file for the same day, keep a replaced record in `history\replaced`, give up quickly when unreachable) are built (v0.25.45-0.25.51) and are separate from this guide.

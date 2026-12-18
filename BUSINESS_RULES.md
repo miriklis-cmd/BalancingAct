@@ -257,6 +257,16 @@ understood:
   No email passwords are stored in the app.
 - **Suppliers without a saved email address are still included**, with the "To" field left blank rather than being
   skipped - the user can fill it in before sending. The supplier's name is added to the Subject line in that case only.
+  A blank address NEVER means "don't email" (several suppliers have no address while the app is being tested and until the
+  addresses are collected; they still get a draft).
+- **Several addresses per supplier (v0.27.0).** A supplier can have up to 5 addresses, typed separated by commas or semicolons.
+  The first is the To address and any others are Cc, in all three email modes. Each address is checked on its own.
+- **"Don't email" (v0.27.0, Jack's rule).** Some suppliers are not emailed. It is set in two places: a permanent tick beside the
+  Email box in Manage Names (it works even when the supplier has no address yet), and a per-run tick "Don't email this supplier
+  today" on the Email Notes screen, which starts from the permanent setting and applies to that run only (so a usually-emailed
+  supplier can be skipped today, or a usually-skipped one emailed today). Nothing from the per-run tick is remembered. "Skip - no
+  notes" keeps the ticks. The confirmation lists who was left out; if nobody is left, nothing is created and a message says so.
+  The permanent flag is stored with the supplier's address, so it follows rename, merge, undo and the shared names list.
 - **`mailto:` and `.eml` emails open one at a time**, with a confirmation dialog between each, because mail clients do
   not reliably handle rapid successive requests (see ARCHITECTURE.md). Gmail drafts are all created in one go.
 - **Suppliers with no sales on the sheet get no email.** No sales, no email.

@@ -6,7 +6,7 @@ extended design discussion (2026-09-05) before any of it was built. It's
 the detailed "how and why"; ROADMAP.md tracks what's actually being built
 and when.
 
-**Status (2026-11-25): design only, partly out of date.** Written before the WinUI edition and before the shared
+**Status (2026-12-17): largely superseded.** The production plan is now local-first: each PC works from its own files, Finalise copies to a Samba share on the Linux Dell, and `names.txt` / `mixedlots.txt` are kept in step through that share (ROADMAP.md, "Production plan"). File locking, the read-only mode and the shared-hosting options below are "dropped for now" there; the encryption design is still the plan for v2. **Earlier status (2026-11-25): design only, partly out of date.** Written before the WinUI edition and before the shared
 `C:\BalancingAct\data` folder, `autosave.lock` and the Gmail drafts existed. The ideas are still the plan for the
 multi-machine phase, but file locations and the "next to the exe" wording below describe the old layout. Re-check
 against ARCHITECTURE.md and DATA_FORMATS.md before building any of it.

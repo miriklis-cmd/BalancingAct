@@ -23,7 +23,7 @@ struct UserSettings {
     std::wstring printer;                          // PRINTER (blank = Windows default)
     int printOrientation = 0;                      // PRINTORIENT 0 printer default, 1 portrait, 2 landscape
     int printPaper = 0;                            // PRINTPAPER 0 printer default, 1 A4, 2 A3
-    std::wstring centralDir;                        // CENTRALDIR (v0.25.45): central folder on the Linux Dell, e.g. \\192.168.0.5\fbm; empty = no central copy
+    std::wstring centralDir;                        // CENTRALDIR (v0.25.45): central folder on the Linux Dell, e.g. \\server-name\fbm; empty = no central copy
     std::wstring holderSuppliers = L"";      // HOLDERSUPPLIERS (v0.25.16): suppliers whose rows are reviewed at Finalize, separated by semicolons; a missing key means Inlet Co, an empty value means none
 };
 

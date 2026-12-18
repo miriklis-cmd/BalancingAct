@@ -253,7 +253,7 @@ TEST_CASE("a valid file with entries round-trips through the real file system") 
 
 // ---------------------------------------------------------------------------
 // v0.25.45: copying finalized days to the central folder (src/data/CentralCopy.h), against real folders.
-// "central" stands in for \\192.168.0.5\fbm; "local" is this PC's history folder; "data" holds central_sent.txt.
+// "central" stands in for \\server-name\fbm; "local" is this PC's history folder; "data" holds central_sent.txt.
 // ---------------------------------------------------------------------------
 namespace {
 struct CentralFixture {

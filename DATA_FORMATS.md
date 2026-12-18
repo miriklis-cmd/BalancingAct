@@ -196,8 +196,8 @@ EMAILMODE=mailto
 - `STARTUPMODE` - (v0.25.0) what the WinUI app does with the sheet recovered at start-up: 0 carry on, 1 (default) carry on but ask first if the newest entry date is before today, 2 start blank (old sheet copied to `backups\backup_..._previous-sheet.fbd` first). Win32 ignores it.
 - `PRINTER` - (v0.23.0) printer name the Print dialog/preview start from; absent = the Windows default printer.
 - `PRINTORIENT` (0 printer default, 1 portrait, 2 landscape), `PRINTPAPER` (0 printer default, 1 A4, 2 A3) - (v0.23.0).
-- `HOLDERSUPPLIERS` (v0.25.16): suppliers whose priced entries are reviewed at Finalize for handling fees, separated by `;` (e.g. `Inlet Co`). A missing key means `Inlet Co`; the key present with an empty value means none.
-- `CENTRALDIR` (v0.25.45): the central folder on the Linux Dell, for example `\\192.168.0.5\fbm`; blank or missing = no central copy. Finalize copies the finalized day to `<CENTRALDIR>\history\<date>.fbd`.
+- `HOLDERSUPPLIERS` (v0.25.16): suppliers whose priced entries are reviewed at Finalize for handling fees, separated by `;` (e.g. `Inlet Co`). A missing key means none (the built-in default has been empty since v0.27.7; before that it was one particular supplier name); the key is always written on a Settings save, empty meaning none. Type the holder supplier into Settings > Suppliers to review at Finalise on each PC.
+- `CENTRALDIR` (v0.25.45): the central folder on the Linux Dell, for example `\\<LAN ADDRESS>\fbm`; blank or missing = no central copy. Finalize copies the finalized day to `<CENTRALDIR>\history\<date>.fbd`.
 - `central_sent.txt` (v0.25.45, in the data folder, not a setting): one `YYYY-MM-DD|fingerprint` line per day this PC has copied to the central folder (a 16 digit hex FNV-1a 64 bit fingerprint of the file). A different record for the same day is only ever replaced when the central file matches this fingerprint.
 - `shared_sync.txt` (v0.25.49, in the data folder, not a setting): one `names.txt|fingerprint` and one `mixedlots.txt|fingerprint` line (16 digit hex FNV-1a 64 bit): the fingerprint of the shared file under `<CENTRALDIR>\shared\` as this PC last saw it. It decides whether the other PC, this PC, or both changed a list since the last sync.
 - `WUIX`, `WUIY`, `WUIW`, `WUIH` (the WinUI window's normal, un-maximised rectangle in screen pixels) and `WUIMAX` (1 if it was maximised) - written by the WinUI edition on close (v0.23.2). The Win32 app has its own position keys and ignores these. Missing, or a position no longer on any screen: WinUI starts maximised.
@@ -234,7 +234,7 @@ AP|Barra|Barramundi               alias for a species
 ```
 
 An alias whose target is not in the list is dropped on load. Aliases are created by merge/rename in Manage Names and removed if that spelling is
-added to the list again on purpose. Since v0.15.0 a supplier's email address is the optional 4th field of its `S` line (an empty date is written `S|name||email`; a bad address is dropped but the name still loads). An older `emails.txt` is read ONCE on first run, its addresses are merged in (an address already in `names.txt` wins), and the file is renamed `emails.txt.migrated`.
+added to the list again on purpose. Since v0.15.0 a supplier's email address is the optional 4th field of its `S` line (an empty date is written `S|name||email`; a bad address is dropped but the name still loads). **Since v0.27.0 the 4th field holds up to 5 addresses**, written separated by `; ` (commas, semicolons or spaces are accepted when typed), at most 400 characters, and it may start with `!` meaning "don't email this supplier" (a bare `!` = flagged, no address saved). The loader tidies the list, drops an invalid list but keeps the `!`; older files with one address load unchanged, but an older build treats a list or a `!` as an invalid address, drops it, and would lose it on its next save - so every PC must run v0.27.0 or later before sharing a `names.txt` that uses them. An older `emails.txt` is read ONCE on first run, its addresses are merged in (an address already in `names.txt` wins), and the file is renamed `emails.txt.migrated`.
 
 ## `mixedlots.txt` - mixed lot species names (v0.25.37)
 
@@ -248,7 +248,7 @@ Names here are kept OUT of `names.txt` (so they never fill the Species suggestio
 
 ## Where the small text files live (v0.13.2)
 
-`emails.txt`, `names.txt`, `settings.txt`, `recent.txt`, `autosave.fbd`, `backups\` and `history\` are all in `C:\BalancingAct\data\` (created on first use; falls back to the exe folder if it cannot
+`emails.txt`, `names.txt`, `mixedlots.txt`, `settings.txt`, `recent.txt`, `shared_sync.txt`, `central_sent.txt`, `autosave.fbd`, `backups\` and `history\` are all in `C:\BalancingAct\data\` (created on first use; falls back to the exe folder if it cannot
 be created). Since v0.14.0 autosave/backups/history are there too: on the first run any that still sit beside the exe are MOVED across (never overwriting a file already there).
 
 ## `emails.txt` — supplier email addresses (RETIRED in v0.15.0: now in names.txt; format kept for the one-time migration)
@@ -286,6 +286,12 @@ a too-long line already was.
 
 ## Email address validation and mailto construction (Phase 2 / F13, 2026-10-02)
 
+**Several addresses (v0.27.0).** The stored email field is a list (see `names.txt`). `ParseEmailField` splits it on commas, semicolons and
+whitespace, validates EACH piece with `LooksLikeEmail`, rejects more than 5, and ignores a leading `!`; the helpers `FormatEmailField`,
+`JoinEmailAddresses`, `HasEmailAddress`, `DontEmailSupplier` and `EmailColumnText` live beside it. `BuildMailtoUri` puts the first address
+in the path and the rest in `cc=`; `BuildSupplierEml` writes a `To:` header and an optional `Cc:` header. Each address is encoded separately,
+so no address can inject another recipient or header. Everything below describes the single-address rules that apply to every piece.
+
 `LooksLikeEmail` (`FishBalanceCore.h`) accepts exactly one shape - a
 single mailbox `local-part@domain` - and is applied both when an address
 is entered (Manage Names) and when `emails.txt` is loaded (see above), so
@@ -313,9 +319,15 @@ fails `LooksLikeEmail` is refused outright (`MailtoBuildResult.ok ==
 false`, with a user-facing error) rather than attempting to encode
 around whatever made it invalid.
 
-## CSV export (`File > Export to CSV...`)
+## Excel and CSV export (`File > Export to Excel...`)
 
-Not a persistence format (nothing reads it back in) — a one-way export for
+**Excel workbook (.xlsx, v0.26.4; the first choice in the Save dialog).** One sheet per report: Entries, Overview by Supplier, By Species,
+Breakdown. Written by `src/core/XlsxWriter.h` (a stored zip plus hand-written OOXML) and laid out by `src/core/ReportSheets.h`. Kgs, price
+and total cells are real numbers; text cells are inline strings and NEVER formulas, so a note starting with `=` shows as text. The header row
+is bold and frozen; supplier total rows in the Breakdown are bold with a blue-grey shading; sheet names are sanitised. Not a persistence
+format (nothing reads it back). A file name with no extension saves as .xlsx; a name ending `.csv` (or the CSV file type) writes the CSV below.
+
+**CSV (the older single-file export).** Not a persistence format (nothing reads it back in) — a one-way export for
 opening in Excel. UTF-8 with a BOM (so Excel reads accented characters
 correctly), one file containing four sections back to back: Entries,
 Overview by Supplier, By Species, and Breakdown. Money is written as a

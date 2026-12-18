@@ -250,7 +250,7 @@ LRESULT CALLBACK SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         Add(3, L"STATIC", L"Central folder on the Linux Dell (leave blank to switch the central copy off):", WS_VISIBLE, 0, hwnd, 24, 240, 510, 20);
         g_hCentral = Add(3, L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, ID_SET_CENTRAL, hwnd, 36, 264, 490, 24);
         SendMessageW(g_hCentral, EM_LIMITTEXT, 260, 0);
-        Add(3, L"STATIC", L"For example \\\\192.168.0.5\\fbm  - finalised days are copied into its history folder after they are saved here, and the Supplier / Species lists are kept in step with the other PC through its shared folder.", WS_VISIBLE, 0, hwnd, 36, 294, 490, 52);
+        Add(3, L"STATIC", L"For example \\\\server-name\\fbm  - finalised days are copied into its history folder after they are saved here, and the Supplier / Species lists are kept in step with the other PC through its shared folder.", WS_VISIBLE, 0, hwnd, 36, 294, 490, 52);
 
         MakeControl(L"BUTTON", L"OK", WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_DEFPUSHBUTTON, ID_SET_OK, hwnd);
         MakeControl(L"BUTTON", L"Cancel", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, ID_SET_CANCEL, hwnd);

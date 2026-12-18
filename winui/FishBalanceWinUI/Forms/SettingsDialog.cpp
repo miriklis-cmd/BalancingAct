@@ -235,7 +235,7 @@ namespace winrt::FishBalanceWinUI::implementation
         // v0.25.53: the central folder (v0.25.45) is on the Data & about page, the same page as in the Win32 app.
         auto tbCentral = textBox(before.centralDir, 260);
         dataPage.Children().Append(label(L"Central folder on the Linux Dell", 20));
-        dataPage.Children().Append(label(L"Folder (for example \\\\192.168.0.5\\fbm); leave blank to switch the central copy off", 6));
+        dataPage.Children().Append(label(L"Folder (for example \\\\server-name\\fbm); leave blank to switch the central copy off", 6));
         dataPage.Children().Append(tbCentral);
         dataPage.Children().Append(note(L"After a day is finalised and saved on this PC, a copy goes into the history folder there. "
                                         L"A different record for the same day is never replaced. The Supplier and Species lists are also kept in step with the other PC through its shared folder."));

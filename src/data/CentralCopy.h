@@ -70,7 +70,7 @@ inline bool IsDirectoryWithin(const std::wstring& p, DWORD waitMs = 3000) {
     return st->done && st->isDir;
 }
 
-// Copies ONE finalized day. centralRoot = the setting (e.g. \\192.168.0.5\fbm); empty = feature off.
+// Copies ONE finalized day. centralRoot = the setting (e.g. \\server-name\fbm); empty = feature off.
 // A caller doing several days passes its own loaded ledger and saves it once at the end (ledgerInOut); a caller doing one
 // passes nullptr and the ledger is loaded and saved here.
 inline DayResult CopyDay(const std::wstring& centralRootSetting, const std::wstring& localFile, const std::wstring& isoDate,

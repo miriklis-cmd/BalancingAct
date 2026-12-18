@@ -508,6 +508,7 @@ namespace winrt::FishBalanceWinUI::implementation
         {
             Controls::MenuFlyoutItem settingsItem;
             settingsItem.Text(L"Settings...");
+            settingsItem.AccessKey(L"S"); // v0.27.14: Alt, T, S (same letters as the Win32 menu)
             settingsItem.Click([this](Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
                 if (!m_closed)
                     ShowSettings();

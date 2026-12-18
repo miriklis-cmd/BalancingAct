@@ -457,3 +457,22 @@ TEST_SUITE("v0.24.0 supplier notes and multi-line signature") {
         CHECK(r.content.substr(0, headerEnd).find("Bcc:") == std::string::npos); // only in the body, after the headers
     }
 }
+
+TEST_CASE("unusual email endings are found and a likely fix is suggested (v0.27.12)") {
+    CHECK(EmailEndingOf(L"Anc@Anc.OCM") == L"ocm");
+    CHECK(IsUsualEmailEnding(L"com"));
+    CHECK(IsUsualEmailEnding(L"au"));   // two letters: country code, never questioned
+    CHECK_FALSE(IsUsualEmailEnding(L"ocm"));
+    CHECK(SuggestEmailEnding(L"ocm") == L"com");
+    CHECK(SuggestEmailEnding(L"con") == L"com");
+    CHECK(SuggestEmailEnding(L"cmo") == L"com");
+    CHECK(SuggestEmailEnding(L"zzzz").empty());
+    const std::vector<EmailEndingWarning> w = FindUnusualEmailEndings({ L"ok@abc.com", L"anc@anc.ocm", L"x@y.com.au", L"a@b.qqqq" });
+    REQUIRE(w.size() == 2);
+    CHECK(w[0].address == L"anc@anc.ocm");
+    CHECK(w[0].suggestion == L"com");
+    CHECK(w[1].suggestion.empty());
+    CHECK(FindUnusualEmailEndings({ L"a@b.com", L"c@d.net.au" }).empty());
+    CHECK(EmailEndingWarningText(w).find(L"Did you mean \".com\"?") != std::wstring::npos);
+    CHECK(EmailEndingWarningText(w).find(L"Save it anyway?") != std::wstring::npos);
+}

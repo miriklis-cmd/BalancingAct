@@ -9,9 +9,10 @@ not written down (it already has, more than once).
 
 1. You describe a feature or bug in chat.
 2. Claude edits the source (`main.cpp`, `src/`, `winui/`) directly.
-3. Claude runs the portable unit tests with g++ (353 cases) and a **structural check** (see below). There is no MSVC
+3. Claude runs the portable unit tests with g++ (456 cases) and a **structural check** (see below). There is no MSVC
    or Windows in Claude's environment, so `main.cpp` and the WinUI project are never compiled there.
-4. Claude packages the **changed files** into a zip (new version number every time) and delivers it.
+4. Claude packages the changed files into a zip (new version number and new zip name every time) and delivers it, with the list
+   of checks to try (see "Delivery rules" below).
 5. **You build and test on your own Windows machine** — this is the only
    point in the loop where the code is actually compiled and run.
 6. You report back what happened (worked / didn't / build error / runtime
@@ -19,6 +20,31 @@ not written down (it already has, more than once).
 
 Claude cannot skip step 5 for you. Every feature is "unverified" until you
 report it working.
+
+## Delivery rules (agreed with Jack, 2026-12)
+
+- **Versioning:** the middle number goes up for each new feature (0.26.0, 0.27.0); the last number is for fixes and small changes.
+  Any change after a delivery gets a new version number AND a new zip name, even a docs-only change. Update `CHANGELOG.md` and
+  `ROADMAP.md` with every change, and `version.h` to match.
+- **One zip, everything since the last version Jack confirmed.** Not just the latest change: if he is still on an older build, the
+  zip carries every file changed since that build, so he can unzip it over his project once. Say in the reply which version it is
+  relative to.
+- **Verify the zip before sending:** unpack it, check `version.h` and the docs inside, count the files, and delete superseded zips
+  from the outputs folder.
+- **List the checks in the reply as well as in `Testing.md`.** Number them, mark W (Win32) / U (WinUI), and say plainly which
+  screens were not built or run by Claude.
+- **`run_tests.bat` (Jack, 2026-12-18):** he runs it after every zip, so assume it passes unless he says otherwise. Do not list it in the checks to try, and do not ask for the result.
+- **Do not assume Jack knows stage names** (Stage 0, Stage 4, D6 ...): say what a stage is in plain words when mentioning it.
+- **Keep the WinUI `MainWindow.xaml.cpp` minimal:** new screens go in separate `Forms/` files.
+- **Do not change things Jack says to leave alone.** Ask first when a request could be read two ways and a wrong guess is expensive.
+- **Australian spelling on screen** (Finalise, Finalised, unrecognised). Older docs still say "Finalize"; the code and file formats
+  keep the old spelling (`FINALIZED=`), only the screen text changed.
+- **Names:** say "the Linux Dell" (the PostgreSQL and Samba laptop) and "the 2008 R2 Dell" (the old domain controller, no data);
+  never "the Dell server".
+- **Jack's test results** are recorded in `Testing.md` (ticked with the date) when he reports them, and `ROADMAP.md` is updated to
+  match. Chat is not the record.
+- **Nothing private goes in the repository** (it is public): no business data, real supplier names, real addresses, PC names or
+  user names, in docs, comments or tests. Use made-up names and placeholders such as `TAILSCALE IP`. See "Git history cleanup".
 
 ## Verification without a compiler
 
@@ -62,8 +88,9 @@ implications:
 
 ## Git
 
-**Updated 2026-11-25.** The repo (`miriklis-cmd/BalancingAct`) is public, so Claude can **clone and read it** in
-its sandbox (useful after a reset, to rebuild the working tree). Claude has **no credentials to push** and must not
+**Updated 2026-12-17.** The repo (`miriklis-cmd/BalancingAct`) is public, so Claude can **clone and read it** in
+its sandbox (useful after a reset, to rebuild the working tree; history was rewritten twice, so after a rewrite `git fetch` shows a
+forced update and a plain pull no longer applies - clone again). Claude has **no credentials to push** and must not
 try: the sandbox has no GitHub login, and it resets between sessions anyway. You own the actual GitHub repo (`miriklis-cmd/BalancingAct`)
 and the push step, using your own already-authenticated local git setup.
 
@@ -102,13 +129,29 @@ to push):
   message if not, rather than let `git push` fail confusingly at the end
   after the commit already succeeded.
 
-## Git history cleanup (a data file was committed once)
+## Git history cleanup (two rewrites so far)
 
-`15-10-26.fbd`, a real saved sheet, was committed in 0.10.16 and deleted in 0.10.17, but it stays in the public history.
-`*.fbd` has been in `.gitignore` since 0.10.17, and since 0.24.6 `push_update.ps1` also stops if any `.fbd`, data or secret file is tracked or staged. **Done 2026-11-27.** To remove such a file from history, run `purge_fbd_history.ps1` (kept outside
-the repo, supplied with the 0.24.5 zip) from a fresh clone, then force-push. Everyone with a clone must re-clone afterwards.
-Old commit links on github.com may keep working for a while; GitHub Support can be asked to clear cached views. Treat
-the data as already seen by others.
+Because the repository is public, anything committed stays readable in the history even after the file is deleted. It happened twice:
+
+1. **2026-11-27, a data file.** `15-10-26.fbd`, a real saved sheet, was committed in 0.10.16 and deleted in 0.10.17. `*.fbd` has been
+   in `.gitignore` since 0.10.17, and since 0.24.6 `push_update.ps1` stops if any `.fbd`, data or secret file is tracked or staged.
+2. **2026-12-17, real names and addresses.** Real supplier names, the Tailscale addresses, a PC name and Windows / Linux user names had
+   crept into docs, comments and tests (sample data copied from real sheets). They were replaced with placeholders and the whole
+   history was rewritten.
+
+**How a rewrite is done** (Jack runs it; Claude cannot push):
+- Claude writes a **scrub kit** of two files that must stay OUTSIDE the repository folder, because they contain the real values:
+  `scrub_replacements.txt` (a list for `git filter-repo --replace-text`, one `literal:old==>new` or `regex:` rule per line) and
+  `scrub_history.ps1` (clones GitHub fresh into `C:\Temp\scrub_work`, runs `python -m git_filter_repo`, checks that none of the old
+  values remain in ANY commit, asks for YES, then force-pushes all branches and tags). Claude rehearses the kit on its own fresh clone
+  first. `pip install git-filter-repo` is needed once; run it as a module so no PATH setup is needed.
+- **Order:** first unzip the cleaned version over the project, run `run_tests.bat`, commit and push as normal; then run the kit; then in
+  the project folder `git fetch origin` and `git reset --hard origin/master`; then delete `C:\Temp\scrub_work` and both kit files.
+- Rules that must match the code: a rule must not change a word that is also used for something else (for example a literal rule for a
+  three-letter abbreviation would also damage `CRC32`; use a word-boundary regex), and tests that depend on names (sorting, prefix typing, case grouping) must be
+  updated and re-run after the rename.
+- Everyone with an old clone or fork keeps the old history; old commit links on github.com may keep working for a while and GitHub
+  Support can be asked to clear cached views. Treat anything once public as already seen.
 
 ## Testing responsibility
 
@@ -145,7 +188,9 @@ project folder - `*.fbd` is git-ignored since 0.10.17 because a saved sheet was 
     data/  services/  forms/  PlatformWin.h              <- see src/README.md
   tests/
     run_tests.ps1, doctest.h, doctest_setup.h, test_*.cpp
-    win32_integration/...
+    win32_integration/...  ui_automation/...
+  tools/        <- helper scripts (kgs scan, Stage 0 scan, Excel comparison)
+  winui/        <- the WinUI 3 edition (own solution; shares src/ and version.h)
 ```
 
 The test `.cpp` files themselves `#include "../src/core/FishBalanceCore.h"` -
@@ -173,3 +218,7 @@ the project root in every zip, alongside `main.cpp`.
 ## Line endings (why git warns "LF will be replaced by CRLF")
 
 Jack's git has `core.autocrlf=true`, so any text file that reaches his working copy with LF endings triggers that warning on `git add`. Every delivered zip must therefore have CRLF in EVERY text file (.cpp .h .md .txt .ps1 .bat .rc .json .py .manifest .gitignore): convert after the last edit and before zipping - editing tools and scripts write LF for new or rewritten files. Binary files (.ico, .aps) are left alone. One-off silence on his side: `git config core.safecrlf false`.
+
+## Standing rule: privacy scan before every zip (Jack, 2026-12-18)
+
+Jack coordinates several projects and works nights; he will not remember to check this, so **Claude does it every time**: before building any zip, run `bash tools/privacy_scan.sh` from the project folder and fix anything it reports. Nothing private goes into the repo: no private network addresses (docs say `<LAN ADDRESS>`), no Tailscale addresses, no real PC, device or login names, no database administrator login (docs say `<ADMIN LOGIN>`; scripts ask for it), no passwords, keys or client secrets, no `.fbd` files, `names.txt`, `emails.txt`, `settings.txt`, and no library DLLs or the `fbm_loader` program. Real values may appear in the chat, never in a file. `push_update.ps1` is a second guard on Jack's side.

@@ -68,53 +68,53 @@
         </Grid.RowDefinitions>
 
         <MenuBar Grid.Row="0" Background="{ThemeResource MenuBgBrush}">
-            <MenuBarItem Title="File">
-                <MenuFlyoutItem Text="New" Click="New_Click">
+            <MenuBarItem Title="File" AccessKey="F">
+                <MenuFlyoutItem Text="New" AccessKey="N" Click="New_Click">
                     <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Key="N" Modifiers="Control" />
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Open..." Click="Open_Click">
+                <MenuFlyoutItem Text="Open..." AccessKey="O" Click="Open_Click">
                     <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Key="O" Modifiers="Control" />
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Save" Click="Save_Click">
+                <MenuFlyoutItem Text="Save" AccessKey="S" Click="Save_Click">
                     <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Key="S" Modifiers="Control" />
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Save As..." Click="SaveAs_Click">
+                <MenuFlyoutItem Text="Save As..." AccessKey="A" Click="SaveAs_Click">
                     <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Key="S" Modifiers="Control,Shift" />
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Restore from Backup..." Click="RestoreBackup_Click" />
-                <MenuFlyoutItem Text="Copy Finalised Days to Central Folder" Click="CopyFinalizedToCentral_Click" />
-                <MenuFlyoutItem Text="Sync Name Lists with Central Folder" Click="SyncNameLists_Click" />
-                <MenuFlyoutSubItem x:Name="RecentMenu" Text="Recent Files" />
+                <MenuFlyoutItem Text="Restore from Backup..." AccessKey="B" Click="RestoreBackup_Click" />
+                <MenuFlyoutItem Text="Copy Finalised Days to Central Folder" AccessKey="D" Click="CopyFinalizedToCentral_Click" />
+                <MenuFlyoutItem Text="Sync Name Lists with Central Folder" AccessKey="L" Click="SyncNameLists_Click" />
+                <MenuFlyoutSubItem x:Name="RecentMenu" Text="Recent Files" AccessKey="R" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem Text="Export to Excel..." Click="ExportCsv_Click" />
+                <MenuFlyoutItem Text="Export to Excel..." AccessKey="E" Click="ExportCsv_Click" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem Text="Print Preview..." Click="PrintPreview_Click" />
-                <MenuFlyoutItem Text="Print Breakdown..." Click="Print_Click">
+                <MenuFlyoutItem Text="Print Preview..." AccessKey="V" Click="PrintPreview_Click" />
+                <MenuFlyoutItem Text="Print Breakdown..." AccessKey="P" Click="Print_Click">
                     <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Key="P" Modifiers="Control" />
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem Text="Exit" Click="Exit_Click" />
+                <MenuFlyoutItem Text="Exit" AccessKey="X" Click="Exit_Click" />
             </MenuBarItem>
-            <MenuBarItem Title="Edit">
-                <MenuFlyoutItem x:Name="UndoDeleteItem" Text="Undo Delete" IsEnabled="False" Click="UndoDelete_Click" />
+            <MenuBarItem Title="Edit" AccessKey="E">
+                <MenuFlyoutItem x:Name="UndoDeleteItem" Text="Undo Delete" AccessKey="U" IsEnabled="False" Click="UndoDelete_Click" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem x:Name="ChangeDateItem" Text="Change Date of All Entries..." Click="ChangeDateOfAll_Click" />
+                <MenuFlyoutItem x:Name="ChangeDateItem" Text="Change Date of All Entries..." AccessKey="D" Click="ChangeDateOfAll_Click" />
             </MenuBarItem>
-            <MenuBarItem x:Name="ToolsMenu" Title="Tools">
-                <MenuFlyoutItem Text="Manage Supplier / Species Names..." Click="ManageNames_Click" />
+            <MenuBarItem x:Name="ToolsMenu" Title="Tools" AccessKey="T">
+                <MenuFlyoutItem Text="Manage Supplier / Species Names..." AccessKey="M" Click="ManageNames_Click" />
             </MenuBarItem>
-            <MenuBarItem Title="Help">
-                <MenuFlyoutItem Text="About" Click="About_Click" />
+            <MenuBarItem Title="Help" AccessKey="H">
+                <MenuFlyoutItem Text="About" AccessKey="A" Click="About_Click" />
             </MenuBarItem>
         </MenuBar>
 

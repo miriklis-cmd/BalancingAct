@@ -55,3 +55,11 @@ portable.txt
 /data/
 client_secret*.json
 gmail_refresh.bin
+
+# v0.28.12: database library files placed next to the apps (step 5c) and the Linux loader program are binaries, never committed
+libpq*.dll
+libssl*.dll
+libcrypto*.dll
+libintl*.dll
+libiconv*.dll
+fbm_loader

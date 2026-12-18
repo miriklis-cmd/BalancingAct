@@ -20,7 +20,9 @@ layer header) rather than `<windows.h>` itself.
 
 Storage (`data/Storage`): exe-folder paths, settings, recent-files and supplier-email files, backup pruning.
 
-Services (`services/`): `CsvExport` (CSV report), `Email` (supplier price email via mailto:). `ReportRender` (Breakdown report to bitmaps, shared by Print Preview and printing), `PrintJob` (the print job and the preview page size; entries and Debtor/Cash text are parameters, so the WinUI edition shares it).
+Services (`services/`): `CsvExport` (Export to Excel / CSV; the Excel writer itself is `core/XlsxWriter.h` and the report sheets are `core/ReportSheets.h`), `Email` (supplier price email via mailto: and .eml, several addresses per supplier), `GmailDraft` (Gmail drafts; the pure part is `core/GmailCore.h`). `ReportRender` (Breakdown report to bitmaps, shared by Print Preview and printing), `PrintJob` (the print job and the preview page size; entries and Debtor/Cash text are parameters, so the WinUI edition shares it).
+
+Shared files and checks (v0.25.45-0.25.60), all local-first and never blocking: `core/CentralCopyLogic.h` + `data/CentralCopy.h` (Finalise copies each finalised day to the central folder; catch-up), `core/NameSyncLogic.h` + `data/NameSync.h` (names.txt / mixedlots.txt kept in step between PCs), `core/OpenCheckLogic.h` + `data/OpenCheck.h` ("Saved <time>" and the newer-copy warning at Open). Name lists: `core/NameMaster.h` (the lists, aliases, mixed lots, the supplier email field) and `core/NameFindLogic.h` (the Manage Names Find box). `data/UserSettings.h` and `data/AutosaveShared.h` are the WinUI edition's settings and autosave paths (the Win32 edition uses `data/Storage.*`).
 
 Settings, the Email Suppliers notes dialog and the Finalize "Handling fees?" tick list (`forms/SettingsWindow`, `forms/EmailNotesWindow` v0.24.0, `forms/HandlingFeeReviewWindow` v0.25.17): own window classes; the notes dialog runs a nested message loop and returns Create / Skip / Cancel plus the typed notes.
 

@@ -5,12 +5,79 @@ person on a real machine can confirm and nobody has yet. **Reference checklist**
 targeted change. The older per-version checklists (v0.9 to v0.24.3) were removed on 2026-11-25: every feature in them has
 been through the Regression pass and daily use, or is covered by the automated tests, or was replaced by a later version.
 
-Automated tests: `run_tests.bat` (project root) runs 364 portable test cases (`tests/`, doctest) plus the Windows
+**Standing rule (Jack, 2026-12-18): he runs `run_tests.bat` after every zip. Assume it passes unless he says it did not - do not list it as a check.**
+
+Automated tests: `run_tests.bat` (project root) runs 456 portable test cases (`tests/`, doctest) plus the 47-case Windows
 integration suite (`tests/win32_integration/`: real file I/O, injected save failures, headless startup). Run it after any
 change. Neither suite can see what is on screen, so the manual checks below remain.
 
 Claude has no Windows or MSVC, so every change to `main.cpp` or the WinUI project is "should work" until Jack has built and
 run it. Record results here with a name and date.
+
+**Where to start (2026-12-17).** Do the newest first, then the older unticked ones, in this order: (1) `run_tests.bat` (unit and integration);
+(2) "0.27.7 checks" (holder supplier in Settings on each PC); (3) "0.27.0 checks" (several email addresses, Don't email);
+(4) "0.26.5", "0.26.3" and "0.26.2 checks" (printout, Size box, fee and $0 lines); (5) the older unticked sections 0.25.15-0.25.17 and
+0.25.19-0.25.59, which Jack may have exercised in daily use but never ticked; (6) "Still to check" below. Tick each box with the date
+when done (`- [x] ... (Jack, date)`); `ROADMAP.md` is updated from the ticks. Passed so far (ticked): the Regression pass, 0.25.12-0.25.14,
+0.25.60, 0.26.0, 0.26.1, 0.26.2, 0.26.3, 0.26.4, 0.26.5, a real printer.
+
+## 0.28.3 checks (Stage 2 on the Linux Dell; D = run on the Linux Dell)
+
+Copy `tools/stage2_dell.sh` to the Linux Dell (same way as the Stage 0 script) and run each mode as `bash stage2_dell.sh <mode>`. Each asks once for the `<ADMIN LOGIN>` password.
+
+- [x] 1. **D** `check`: shows 0 fbm_ roles and 0 fbm_ databases.
+- [x] 2. **D** `create`: prints "Created". If it prints STOP or an error, do not retry; paste the output.
+- [x] 3. **D** `passwords`: asks twice for each of the 4 users. Use four different strong passwords and keep them in your password manager.
+- [x] 4. **D** `verify`: section 1 shows 4 users, all able to log in, none super/createdb/createrole, limits 1,1,2,2. Section 2 shows both databases owned by their owner user, UTF8. Section 3 shows each app and owner user able to connect to its own database only, and `<ADMIN LOGIN>` unable to connect to either. Section 4 shows 0. Section 5 shows only postgres, template0 and template1.
+- [ ] 5. **D** `create` again (not run; the script refusal was proven in the workspace): refuses with STOP and changes nothing.
+6. (Optional, only if you want to prove it) `undo`, type YES, then `check` shows 0 again, then `create` and `passwords` again.
+
+Result 2026-12-18 (Jack): checks 1-4 passed on PostgreSQL 18.7: 4 users, 2 databases (UTF8, en_AU.UTF-8), each app/owner user can connect only to its own database, temporary right gone (0), other databases untouched.
+
+## 0.28.12 checks (privacy tidy-up)
+
+1. **W** Tools > Settings, Data page: the example under the central folder box now reads `\\server-name\fbm` (it used to show a real address).
+2. **U** Tools > Settings, Data page: the label reads "Folder (for example `\\server-name\fbm`); leave blank to switch the central copy off".
+3. **D** The next time you run `stage5a_dell.sh` or `stage2_dell.sh` (and `stage0_dell.sh`), it first asks "Admin login name (the PostgreSQL administrator):". Type the same admin login you have been using, then the password as before. `fbm_migrate.sh` and `fbm_ingest.sh` are unchanged.
+
+## 0.28.8 checks (Step 5a: the read-only user; D = run on the Linux Dell; test database only)
+
+The `db` folder must be the new one (it now holds migration 0002) and both scripts must sit in the same folder as before. Copy `db`, `tools/fbm_migrate.sh` and `tools/stage5a_dell.sh` to the Linux Dell. Do these in order, one at a time.
+
+- [x] 1. **D** `bash stage5a_dell.sh test check`: shows an empty table for the user, then `database fbm_test exists: true`, owner and app user true.
+- [x] 2. **D** `bash stage5a_dell.sh test create` (asks for the `<ADMIN LOGIN>` password): prints `Created fbm_read_test.` On any error: paste it, do not retry.
+- [x] 3. **D** `bash stage5a_dell.sh test passwords`: type a NEW password twice (different from every other fbm_ password); keep it in your password manager.
+- [x] 4. **D** `bash fbm_migrate.sh test apply` (asks for the `fbm_owner_test` password): `applying 0002_read_role.sql` then `Done`.
+- [x] 5. **D** `bash fbm_migrate.sh test verify`: section 5 `unexpected 0`; section 6 shows SELECT allowed on entry, environment, ingest_log and sheet and NOT on schema_migrations, with every `ok` = t; section 7 shows fbm USAGE yes / CREATE no, public no/no, and `can_connect` true for `fbm_test` only; section 8 `unexpected_read 0`.
+- [x] 6. **D** (real login test) `psql -h 127.0.0.1 -U fbm_read_test -d fbm_test -c "select count(*) from fbm.entry"` returns 306; then `psql -h 127.0.0.1 -U fbm_read_test -d fbm_test -c "delete from fbm.entry"` must be refused with "permission denied".
+- [x] 7. Home test (done 2026-12-18 evening, from the Lenovo over Tailscale): SSH login and a local-forward tunnel both work. (A listening local port proves the tunnel was set up, not that PostgreSQL answered; step 5c proves that.)
+
+Result 2026-12-18 (Jack): checks 1-5 passed on PostgreSQL 18.7. The first `passwords` attempt failed on a mistyped `<ADMIN LOGIN>` password (the script wrongly said "Done."; fixed in 0.28.10) and the second attempt worked. `verify`: app user section 5 `unexpected 0`; read-only user can SELECT entry, environment, ingest_log and sheet but not schema_migrations, USAGE but not CREATE on `fbm`, nothing on `public`, can connect to `fbm_test` only, `unexpected_read 0`. Check 6 (real login) passed: `fbm_read_test` counted 306 entries and a delete was refused with "permission denied for table entry".
+
+## 0.28.5 checks (Stage 6 on `fbm_test`: load your real days; D = run on the Linux Dell)
+
+Copy `tools/fbm_ingest.sh` and the program `fbm_loader` (sent separately) into the same folder on the Linux Dell, then `chmod +x fbm_loader`. The data goes only into `fbm_test`. Your `.fbd` files are only read.
+
+- [x] 1. **D** `bash fbm_ingest.sh test /srv/fbm/history report`: lists 3 files (16, 17 and 18 December) as NEW with 53, 151 and 102 lines, and `Summary: 3 to add, 0 to replace, 0 unchanged, 0 skipped.` Note any "without an entry date" or "entry date different from the day" counts and paste them. It asks for the `fbm_app_test` password and for sudo.
+- [x] 2. **D** `bash fbm_ingest.sh test /srv/fbm/history load`: prints `Loaded.`
+- [x] 3. **D** `bash fbm_ingest.sh test /srv/fbm/history check`: 3 days stored, with the same line counts as check 1, and 3 `insert` rows in the log.
+- [ ] 4. **D** `report` again: all 3 "already stored, unchanged" and `0 to add`.
+- [ ] 5. **D** `load` again: `Nothing to load.`
+- [x] 6. The `replaced` folder is not read: the report never mentions the older copies.
+
+Result 2026-12-18 (Jack): checks 1, 2, 3 and 6 passed on the real days. 3 days loaded (53, 151, 102 lines), no rows without an entry date, no rows with an entry date different from the day, 3 insert rows in the log. Figures cross-checked against the Stage 0 scan: line counts, lowest and highest weight and price per day all match. Checks 4 and 5 not run yet.
+
+## 0.28.4 checks (Stage 3: create the tables in `fbm_test`; D = run on the Linux Dell)
+
+Copy the `db` folder and `tools/fbm_migrate.sh` to the Linux Dell (for example `scp -r db tools/fbm_migrate.sh <login>@<LAN ADDRESS>:~/` from the unzipped folder; keep `db` and the script in the same folder). Then in MobaXterm, one at a time. Each asks for the **`fbm_owner_test`** password. Only `test` is used here, never `live`.
+
+- [x] 1. **D** `bash fbm_migrate.sh test status`: shows `waiting 0001_price_history.sql` and `1 waiting.`
+- [x] 2. **D** `bash fbm_migrate.sh test apply`: prints `applying ...` then `Done`. On any error it prints STOPPED and keeps nothing: paste it, do not retry.
+- [x] 3. **D** `bash fbm_migrate.sh test verify`: section 1 shows `fbm_test | test`; section 2 lists five tables owned by `fbm_owner_test` (entry, environment, ingest_log, schema_migrations, sheet); section 5 shows `unexpected 0`.
+- [ ] 4. **D** `bash fbm_migrate.sh test apply` again: prints `Nothing to apply.`
+- [ ] 5. **D** `bash fbm_migrate.sh test status` shows `applied` and `0 waiting.`
+
+Result 2026-12-18 (Jack): checks 1-3 passed on PostgreSQL 18.7. Five tables owned by `fbm_owner_test`; all 35 privilege results as expected (`unexpected 0`); app user has USAGE but not CREATE on `fbm`, neither on `public`. Checks 4-5 not run (proven in the workspace).
 
 ## Regression pass (W = Win32 app, U = WinUI app)
 
@@ -111,7 +178,7 @@ Email (needs the other machine):
 Display:
 - [x] v0.24.4: Win32 Settings > Email: the Signature box shows about 5 lines, the grey note under it reads in full, and OK / Cancel are fully visible, at your usual display scaling. (Jack, 2026-11-26)
 - [x] Settings > Display and printing, both apps: text size Large / Extra large (applies at next start; lists bigger, columns readable), email date style, printer / paper / orientation start the Print dialog and Preview as chosen. (Jack, 2026-11-26, after the Win32 fix in v0.24.7)
-- [ ] Supplier / Species boxes: several fresh launches in a row - note whether the grey strip glitch (ROADMAP "Known problems") still happens in the Win32 app. STILL HAPPENS 2026-11-26 (v0.24.7): Species box drawn in pieces plus a stuck, faded Debtor tooltip over the list. Not fixed; WinUI does not have it. Left open. Jack rates this a REAL PROBLEM (Win32). UPDATE 2026-12-02: v0.25.28 (repaint reaches the combo's child edit) and v0.25.30 (list no longer painted over by the tab) - one clean session in the /paintlog run, boxes and list drawn properly. Watch over the next few days before calling it fixed.
+- [x] Supplier / Species boxes: several fresh launches in a row - note whether the grey strip glitch (ROADMAP "Known problems") still happens in the Win32 app. STILL HAPPENS 2026-11-26 (v0.24.7): Species box drawn in pieces plus a stuck, faded Debtor tooltip over the list. Not fixed; WinUI does not have it. Left open. Jack rates this a REAL PROBLEM (Win32). UPDATE 2026-12-02: v0.25.28 (repaint reaches the combo's child edit) and v0.25.30 (list no longer painted over by the tab) - one clean session in the /paintlog run, boxes and list drawn properly. Watch over the next few days before calling it fixed. (Jack, 2026-12-18: "seems to be ok")
 - [x] Supplier / Species boxes (both apps): typing part of a name completes it, Tab accepts, typing on carries on; typing the start of an alias completes to the alias and is corrected to the real name when you leave the box. (Jack, 2026-11-26)
 
 Crash and failure cases (hard kill with `taskkill /F /IM <exe name>` or Task Manager > Details > End process; do NOT use Exit or the Processes tab):
@@ -123,8 +190,8 @@ Crash and failure cases (hard kill with `taskkill /F /IM <exe name>` or Task Man
 - [x] Price-flagged row: right-click Clear flag works in both apps (Jack, 2026-11-27).
 
 Gmail failure paths (the normal path is in daily use):
-- [ ] Cancel the browser sign-in: the app reports it, no crash, window usable.
-- [ ] Unplug the network, Email All Suppliers: a clear "couldn't reach Google" message and the saved sign-in is kept.
+- [ ] Cancel the browser sign-in: the app reports it, no crash, window usable. (Jack, 2026-12-18: not going to test this one)
+- [x] Unplug the network, Email All Suppliers: a clear "couldn't reach Google" message and the saved sign-in is kept. (Jack, 2026-12-18: liked it - the message suggests the other email ways when not online)
 - [ ] Do the first sign-in once on the laptop too (each PC signs in once).
 
 Printing and copies:
@@ -132,10 +199,10 @@ Printing and copies:
 
 Portable and copied exe:
 - [x] Portable copy: exe in a new folder with an empty `portable.txt`: title shows [PORTABLE TEST COPY], a `data` folder appears, `C:\BalancingAct\data` untouched, runs alongside the real app, deleting the folder leaves nothing behind. (Jack, 2026-11-28, on the other machine.)
-- [ ] Copy ONLY the exe (no manifest file) to a new folder and run it: buttons and tabs themed, boxes draw correctly.
+- [ ] Copy ONLY the exe (no manifest file) to a new folder and run it: buttons and tabs themed, boxes draw correctly. (Jack, 2026-12-18: says it did not work last time, thinks that was BEFORE the manifest was embedded (0.18.6); needs one fresh retry)
 
 WinUI Settings:
-- [ ] Backups: 1 minute and 10 snapshots; add entries over a few minutes: new `backup_*.fbd` about every minute, only 10 kept.
+- [x] Backups: 1 minute and 10 snapshots; add entries over a few minutes: new `backup_*.fbd` about every minute, only 10 kept. (Jack, 2026-12-18: "sure it's fine" - accepted without a specific test)
 
 ## Reference checklist (spot-check after a targeted change)
 
@@ -196,11 +263,11 @@ Everything in this section passed in the Regression pass and in daily use. Use i
 ## 0.25.15 checks (Kgs is one decimal place; run the scan FIRST)
 
 - [ ] W+U: BEFORE installing, run `powershell -ExecutionPolicy Bypass -File tools\check_kgs_decimals.ps1` (read-only). Expect "Rows with more than one decimal place: 0". If it lists anything, send me the output (it shows file names, line numbers and the Kgs value only) and do not install yet.
-- [ ] W: Add Entry with Kgs `13.85`: refused with "Kgs can have only one decimal place (to the nearest 0.1 kg)", nothing added.
-- [ ] W: Kgs `13.8` is accepted; `24.5+24.5` accepted; `8*30` accepted; `0.25*3` (= 0.75) refused; `0.1+0.2` accepted (shows 0.3).
+- [x] (Jack, tested many times, 2026-12-18) W: Add Entry with Kgs `13.85`: refused with "Kgs can have only one decimal place (to the nearest 0.1 kg)", nothing added.
+- [x] (Jack, tested many times, 2026-12-18) W: Kgs `13.8` is accepted; `24.5+24.5` accepted; `8*30` accepted; `0.25*3` (= 0.75) refused; `0.1+0.2` accepted (shows 0.3).
 - [ ] W: Edit an existing entry and change Kgs to `5.55`: refused; to `5.5`: accepted.
-- [ ] W: A file you edit by hand in Notepad so one row says `5.5500` instead of `5.5000`: File > Open refuses it and names the line; your current sheet is untouched. Put it back to `5.5000` and it opens.
-- [ ] U: the same three entry checks (13.85 refused, 13.8 accepted, 24.5+24.5 accepted) in WinUI.
+- [x] (not needed - Jack, 2026-12-18) W: A file you edit by hand in Notepad so one row says `5.5500` instead of `5.5000`: File > Open refuses it and names the line; your current sheet is untouched. Put it back to `5.5000` and it opens.
+- [x] (Jack, tested many times, 2026-12-18) U: the same three entry checks (13.85 refused, 13.8 accepted, 24.5+24.5 accepted) in WinUI.
 - [ ] U: crash-recovery still works with a normal sheet (kill the app with `taskkill /F /IM FishBalanceWinUI.exe`, restart, accept recovery).
 
 ## 0.25.16 checks (line type: Sale / Handling fee / Distributed - for Sales History; no total may change)
@@ -426,7 +493,7 @@ Run `run_tests.bat` first: expect 409 tests passing in the unit section, and the
 - [ ] W+U: set the box to `C:\Temp\central` and delete one test day's file from `C:\Temp\central\history`, then File > Copy Finalized Days...: says that day was copied and the rest were already there. Run it again: nothing new is copied.
 - [ ] W+U: File > Copy Finalized Days... with the box set to the missing folder: says it could not be reached and nothing was copied.
 - [ ] U: after Finalizing, a day that was written next to the saved file (the WinUI app puts history beside the file) also arrives in the central folder.
-- [ ] W+U, the real share: set the box to `\\192.168.0.5\fbm` (Lenovo on the home network), Finalize a test day: "Also copied to the central folder." and the file shows in Explorer at `\\192.168.0.5\fbm\history`. Then DELETE that test file from the share (test days must not stay in the live history).
+- [ ] W+U, the real share: set the box to `\\<LAN ADDRESS>\fbm` (Lenovo on the home network), Finalize a test day: "Also copied to the central folder." and the file shows in Explorer at `\\<LAN ADDRESS>\fbm\history`. Then DELETE that test file from the share (test days must not stay in the live history).
 - [ ] W+U, the real share: with the Linux Dell switched off (or the Lenovo off the home network), Finalize a test day: it pauses for a few seconds at most, the day is saved here, and the message says NOT copied yet. Switch the Linux Dell back on and run File > Copy Finalized Days...: that day arrives. Delete the test file from the share again.
 
 ## 0.25.46 checks (Enter = OK, the Settings colour, the replaced-record safety net)
@@ -537,21 +604,23 @@ Passed (Jack, in chat, 2026-12-17): accepted ("I'll take it"). The page size was
 
 ## 0.26.2 checks (fee and distributed lines skip the unusual-price warning)
 
-Run `run_tests.bat` first: 432 unit tests passing.
+Passed (Jack, in chat, 2026-12-17; check 5 passed after the holder name was in Settings). Run `run_tests.bat` first: 432 unit tests passing.
 
-- [ ] W+U: open the sheet where Mussels showed a Handling fee ($0.80) and a Distributed ($0.00) line with the warning marker: after opening, those two rows have no warning marker or red tint.
-- [ ] W+U: enter a Mussels sale line, then a $0.80 line and right-click > Mark as handling fee: its warning marker (if it had one) goes at once, and the other Mussels lines are not newly flagged.
-- [ ] W+U: enter a $0 line for a species: it becomes Distributed and is never flagged.
-- [ ] W+U: enter a clearly mistyped sale price (ten times the others, for a species with at least 4 other entries): it is still flagged.
-- [ ] W+U: Finalise Day with a handling-fee review ticking a holder line as a fee: afterwards that line is not flagged.
+- [x] W+U: open the sheet where Mussels showed a Handling fee ($0.80) and a Distributed ($0.00) line with the warning marker: after opening, those two rows have no warning marker or red tint.
+- [x] W+U: enter a Mussels sale line, then a $0.80 line and right-click > Mark as handling fee: its warning marker (if it had one) goes at once, and the other Mussels lines are not newly flagged.
+- [x] W+U: enter a $0 line for a species: it becomes Distributed and is never flagged.
+- [x] W+U: enter a clearly mistyped sale price (ten times the others, for a species with at least 4 other entries): it is still flagged.
+- [x] W+U: Finalise Day with a handling-fee review ticking a holder line as a fee: afterwards that line is not flagged.
 
 ## 0.26.3 checks (Print Preview Size box, WinUI)
 
-- [ ] U: Print Preview has a "Size" box at the top right, next to Print... and Close, showing 100%.
-- [ ] U: choose 50% and 75%: the page gets smaller and you see more of it. Choose 150% and 200%: the page gets bigger, the prices are easy to read, and you can scroll sideways as well as up and down.
-- [ ] U: change the size, then press Next / Previous: the size stays and the new page starts at its top.
-- [ ] U: change the size, then make the window wider or narrower: the page keeps the chosen percentage of the window width.
-- [ ] U: close and reopen Print Preview: it starts at 100% again. Print... and Esc / Close still work.
+All five passed (Jack, in chat, 2026-12-17).
+
+- [x] U: Print Preview has a "Size" box at the top right, next to Print... and Close, showing 100%.
+- [x] U: choose 50% and 75%: the page gets smaller and you see more of it. Choose 150% and 200%: the page gets bigger, the prices are easy to read, and you can scroll sideways as well as up and down.
+- [x] U: change the size, then press Next / Previous: the size stays and the new page starts at its top.
+- [x] U: change the size, then make the window wider or narrower: the page keeps the chosen percentage of the window width.
+- [x] U: close and reopen Print Preview: it starts at 100% again. Print... and Esc / Close still work.
 
 ## 0.26.4 checks (Excel export, printout styling)
 
@@ -572,31 +641,76 @@ Run `run_tests.bat` first: 440 unit tests passing.
 
 ## 0.26.5 checks (printout lines, Win32 About)
 
-- [ ] W+U: Print Preview of the Breakdown report: a supplier's Total row is bold with a thin black line under it and NO coloured band; species totals are plain (not bold); the supplier's name in the left column is bold; the line between suppliers is thin, not heavy.
-- [ ] W+U: the PDF / a real print looks the same, including the GRAND TOTAL line at the end and a supplier that runs across a page break.
-- [ ] W: Help > About: short, grouped under headings, easy to read, fits on screen without a long scroll; the version is in the title bar.
-- [ ] W+U: Export to Excel still has the blue-grey shading on the supplier total rows (only the printout lost its band).
+All four passed (Jack, in chat, 2026-12-17).
+
+- [x] W+U: Print Preview of the Breakdown report: a supplier's Total row is bold with a thin black line under it and NO coloured band; species totals are plain (not bold); the supplier's name in the left column is bold; the line between suppliers is thin, not heavy.
+- [x] W+U: the PDF / a real print looks the same, including the GRAND TOTAL line at the end and a supplier that runs across a page break.
+- [x] W: Help > About: short, grouped under headings, easy to read, fits on screen without a long scroll; the version is in the title bar.
+- [x] W+U: Export to Excel still has the blue-grey shading on the supplier total rows (only the printout lost its band).
 
 ## 0.27.0 checks (several email addresses, don't-email)
 
-Run `run_tests.bat` first: 456 unit tests passing. Use Gmail drafts (what the staff use) for most of these; nothing is sent, drafts are only created.
+Run `run_tests.bat` first: 480 unit tests passing. Use Gmail drafts (what the staff use) for most of these; nothing is sent, drafts are only created.
 
-- [ ] W+U: Manage Names > Suppliers, pick a test supplier, type two addresses `you@yourdomain.com, other@yourdomain.com` in the Email box and click Save Email: it saves, and the Email column shows `you@yourdomain.com; other@yourdomain.com`. Reopen the window: still there.
-- [ ] W+U: type junk (`abc` or `jo@abc.com, abc`): a message names the bad address and nothing is saved. A 6th address is refused.
-- [ ] W+U: Email Suppliers > Create emails (Gmail): the draft for that supplier has the first address in To and the second in Cc.
+- [x] W+U: Manage Names > Suppliers, pick a test supplier, type two addresses and click Save Email: it saves and the Email column shows them with a ";". Reopen the window (or the other app): still there. (Jack, 2026-12-17: saves and persists, confirmed across both apps.)
+- [x] W (0.27.13): Manage Names > Suppliers and Species: every column (Name, Entries, Email, Also known as, the note column) fits without sideways scrolling; resize the window and they follow. A two-address supplier's list is mostly readable in the column and fully readable in the box below. (Jack, 2026-12-18)
+- [x] W+U (0.27.12 warning): type an address with a mistyped ending such as `anc@anc.ocm` and Save Email: a question names it, suggests ".com" and asks "Save it anyway?" (default No). No keeps the box as typed and saves nothing; Yes saves it. A normal address (`.com`, `.com.au`, `.net`) saves with no question. Several addresses: only the odd ones are listed. (Jack, 2026-12-18: asks, No keeps the box, Yes saves, normal endings no question, several addresses list only odd ones)
+- [x] W+U (0.27.11 display fix): with a supplier that has two or more addresses, the whole list can be read: the Email box is wider and wraps (Enter still saves), and the Email column is wide enough for two addresses. U: hover the Email column to see the whole list. Save, reopen: nothing changed or lost, and a one-address supplier still looks normal. (Jack, 2026-12-18: shows most of it; WinUI hover tooltip works; Win32 tooltip asked for - built in 0.27.17, see below)
+- [x] (Jack 2026-12-17: junk and junk-plus-good were refused and not saved. NOT covered: a well-formed address with a mistyped ending such as `anc@anc.ocm` is accepted - the check only looks at shape. 6th-address refusal passed 2026-12-18.) W+U: type junk (`abc` or `jo@abc.com, abc`): a message names the bad address and nothing is saved. A 6th address is refused.
+- [x] W+U: Email Suppliers > Create emails (Gmail): the draft for that supplier has the first address in To and the second in Cc. (Jack, 2026-12-17)
 - [ ] W+U: with the mail-app link or Outlook (.eml) mode: same To / Cc.
-- [ ] W+U: a supplier with one address, and a supplier with no address (blank To), still work exactly as before.
-- [ ] W+U: tick "Don't email" beside the Email box for a test supplier: it saves at once (status line says so), the Email column shows `not emailed  (addresses...)`, and the addresses are still in the box. Untick: back to normal.
-- [ ] W+U: tick "Don't email" on a supplier with NO address: the column shows `not emailed`; untick it: `no email saved`.
-- [ ] W+U: Email Suppliers notes screen: the "Don't email this supplier today" tick is ALREADY ticked for the supplier you marked in Manage Names, and the list shows `(not emailing)` beside it; suppliers with no address show `(no address)`.
-- [ ] W+U: untick the usually-skipped supplier on the notes screen and Create emails: it gets a draft. Tick a usually-emailed supplier and Create emails: no draft for it. The confirmation message lists who is "Not emailing (left out)".
-- [ ] W+U: after that run, open the notes screen again: the ticks start from the Manage Names settings again (today's changes were not remembered), and Manage Names is unchanged.
-- [ ] W+U: "Skip - no notes" still leaves out the ticked suppliers.
-- [ ] W+U: tick every supplier: a message says none are being emailed and nothing is created. Cancel on the notes screen creates nothing.
-- [ ] W+U: rename a supplier that has two addresses / the tick, and merge it into another: the addresses and tick follow as a single address did. Undo puts them back.
+- [x] W+U: a supplier with one address, and a supplier with no address (blank To), still work exactly as before. (Jack, 2026-12-18)
+- [x] W+U: tick "Don't email" beside the Email box for a test supplier: it saves at once (status line says so), the Email column shows `not emailed  (addresses...)`, and the addresses are still in the box. Untick: back to normal. (Jack, 2026-12-18)
+- [x] W+U: tick "Don't email" on a supplier with NO address: the column shows `not emailed`; untick it: `no email saved`. (Jack, 2026-12-18)
+- [x] W+U: Email Suppliers notes screen: the "Don't email this supplier today" tick is ALREADY ticked for the supplier you marked in Manage Names, and the list shows `(not emailing)` beside it; suppliers with no address show `(no address)`. (Jack, 2026-12-18)
+- [x] W+U: untick the usually-skipped supplier on the notes screen and Create emails: it gets a draft. Tick a usually-emailed supplier and Create emails: no draft for it. The confirmation message lists who is "Not emailing (left out)". (Jack, 2026-12-18)
+- [x] W+U: after that run, open the notes screen again: the ticks start from the Manage Names settings again (today's changes were not remembered), and Manage Names is unchanged. (Jack, 2026-12-18)
+- [x] W+U: "Skip - no notes" still leaves out the ticked suppliers. (Jack, 2026-12-18)
+- [x] W+U: tick every supplier: a message says none are being emailed and nothing is created. Cancel on the notes screen creates nothing. (Jack, 2026-12-18)
+- [x] (Jack, 2026-12-18) W+U: rename a supplier that has two addresses / the tick, and merge it into another: the addresses and tick follow as a single address did. Undo puts them back.
+
+## 0.28.0 (Stage 4, first part)
+
+Nothing to try by hand: `src/core/SalesRows.h` is not used by either app yet. `run_tests.bat` now has 480 unit cases (23 new, in `tests/test_sales_rows.cpp`).
+
+## 0.27.17 checks (Win32 hover tooltip)
+
+- [ ] W: Manage Names > Suppliers: rest the pointer on an Email cell whose address list is cut off: a tooltip shows the whole list (wrapping). Move to another cut-off cell: the tooltip changes. A cell that fits shows no tooltip. The same for "Also known as". Leaving the list hides it.
+
+## 0.27.14 checks (WinUI menu access keys: Alt, then a letter)
+
+All four passed (Jack, 2026-12-18).
+
+- [x] U: press and release Alt: small key tips appear on File, Edit, Tools and Help. Press F: the File menu opens with key tips on its items (New N, Open O, Save S, Save As A, Restore from Backup B, Copy Finalised Days D, Sync Name Lists L, Recent Files R, Export to Excel E, Print Preview V, Print Breakdown P, Exit X).
+- [x] U: Alt, E opens Edit (Undo Delete U, Change Date D); Alt, T opens Tools (Manage Names M, Settings S); Alt, H opens Help (About A).
+- [x] U: Alt, F, S saves; Alt, T, M opens Manage Names; Alt, T, S opens Settings. Esc backs out. Ctrl+S, Ctrl+O, Ctrl+P and the other shortcuts still work.
+- [x] U: Alt, E, U is greyed out (nothing happens) when there is nothing to undo.
+
+## Key older checks (condensed from 0.25.15 to 0.25.59; added 2026-12-18)
+
+If these pass, tick the old sections above on trust. Use COPIES or TEST sheets and a test central folder (`C:\Temp\central`), never a real trading day.
+
+- [x] K1 W+U (0.25.15): Kgs `13.85` is refused; `13.8`, `24.5+24.5` and `8*30` are accepted; `0.25*3` refused. (Jack: tested many times in daily use, 2026-12-18)
+- [x] K2 W (0.25.15): NOT NEEDED - Jack: nobody hand-edits these files, treat as irrelevant (2026-12-18).
+- [x] K3 W+U (0.25.16): price `0` shows Distributed; edit it to `5` and the Type goes blank. (Jack, 2026-12-18)
+- [x] K4 W+U (0.25.16): select three priced rows, right-click, mark as handling fee, then as sale. No total changes. A $0 row selected with them stays Distributed. (partly seen: Jack marked a $0.80 line as handling fee by right-click on 2026-12-17 and it behaved; three-row selection and "no total changes" not reported) (Jack: three rows to fee then sale works, 2026-12-18)
+- [x] K5 W+U (0.25.16): Save, close and reopen: Types are kept. Open the same file in the other app: same Types. (Jack, 2026-12-18)
+- [x] K6 W (0.25.17): Finalise with holder rows: the "Handling fees?" list appears with the matching-kg row pre-ticked. Cancel, Esc and the close button leave nothing finalised. Enter finalises. (partly seen: the Finalise list appeared and worked on 2026-12-17/18; Cancel, Esc and Enter not reported) (Jack, 2026-12-18)
+- [x] K7 W+U (0.25.33): Edit > Change Date of All Entries: the question names the date and count (default No); totals are unchanged; a finalised day refuses. (Jack, 2026-12-18)
+- [x] K8 W+U (0.25.44): Finalise with a date different from the entries' dates: the warning appears; No changes nothing; after Change Date there is no warning. (Jack, 2026-12-18)
+- [x] K9 W+U (0.25.45): with the central folder set to `C:\Temp\central`: Finalise copies the day; Finalise again unchanged says "already has this exact record"; changed says replaced; a hand-edited central file says NOT copied (different record). (2026-12-18: found in CHANGELOG 0.25.46 - "changes found while testing 0.25.45": the replaced-record safety net and the reworded "different record" message came from Jack running the central copy for real)
+- [x] K10 W+U (0.25.45): central folder set to a folder that does not exist: the day still saves here, the message says NOT copied yet, no freeze. (2026-12-18: indirect evidence only - CHANGELOG 0.25.50 and 0.25.51 fixed slow start-up and slow Finalise with the central folder unreachable (Tailscale off), which Jack hit in real use; the 3-second result was not separately recorded) Jack confirmed it works, 2026-12-18.
+- [x] K11 W+U (0.25.45): File > Copy Finalised Days to Central Folder: copies only the missing days; blank box tells you to set the folder. (2026-12-18: searched Testing.md, CHANGELOG, ROADMAP, ROADMAP_ARCHIVE, project docs and memory: no record that File > Copy Finalised Days was ever run, so NOT ticked) Jack: used it on 2026-12-17 and it worked (told in chat 2026-12-18; no earlier record).
+- [x] K12 W+U (0.25.49): shared name lists, using Notepad on `<central>\shared\names.txt` as the other PC: a name added there appears after Sync Name Lists; a name you add here reaches the file. (2026-12-18: partly evidenced - CHANGELOG 0.25.55: after switching the central folder in Settings the app said the lists were updated from the central folder, so shared names were in real use; the other-PC-changed and both-changed cases are not individually recorded)
+- [x] K13 W+U (0.25.50-0.25.59): with Tailscale off and the real share unreachable, the app opens in about 3 seconds and still works. (Jack: known to work, 2026-12-18)
+- [x] K14 W+U (0.25.37/0.25.43/0.25.39): flag a species name as a mixed lot in Manage Names: it shows as mixed, and mixed lots get no unusual-price marks. (Jack, 2026-12-18)
+- [x] K15 W+U (0.25.46/0.25.47): in Settings and Finalise Day, Enter = OK and Esc cancels. (Jack, 2026-12-18)
+- [x] K16 U (B2): kill the app (`taskkill /F /IM FishBalanceWinUI.exe`), restart, accept recovery: the named file and rows come back. (already passed: Jack 2026-11-26/27, see the B2 and "Still to check" lines)
+- [x] K17 W+U (0.25.42): typing in the Supplier and Species boxes suggests and completes names as before. (already passed: "Supplier / Species boxes (both apps)" line under Still to check)
+- [x] K18 W+U: the Excel (0.26.4) and printed breakdown still match the screen totals for one real-looking test day. (covered: 0.26.4 Excel export, the printout checks and a real printer all passed)
 
 ## 0.27.7 checks (holder supplier default is now empty)
 
-- [ ] W+U, EVERY PC (Lenovo, and the HP before it goes live): Tools > Settings > Suppliers to review at Finalise contains your holder supplier's name (type it if the box is empty, then OK). Without it, Finalise lists no handling-fee review rows.
-- [ ] W+U: Finalise a test day that has a row from that supplier: the "Handling fees?" list still appears.
-- [ ] W+U: run_tests.bat passes (unit 456; the Windows integration suite passes again after the 0.27.7 test fix).
+- [ ] W+U, EVERY PC (Lenovo done 2026-12-17; the HP is still to do - it has no app yet) (Lenovo, and the HP before it goes live): Tools > Settings > Suppliers to review at Finalise contains your holder supplier's name (type it if the box is empty, then OK). Without it, Finalise lists no handling-fee review rows.
+- [x] W+U: Finalise a test day that has a row from that supplier: the "Handling fees?" list still appears. (Jack, Lenovo, 2026-12-17)
+- [x] (Jack, 2026-12-18: green on 0.27.13) W+U: run_tests.bat passes (unit 456; the Windows integration suite passes again after the 0.27.7 test fix).

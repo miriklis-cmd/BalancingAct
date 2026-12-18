@@ -101,7 +101,7 @@ namespace winrt::FishBalanceWinUI::implementation
         auto st = std::make_shared<State>();
 
         // Column widths (pixels), shared by the header and the rows. The email column is collapsed for species.
-        const double kWCheck = 34, kWName = 200, kWEntries = 62, kWEmail = 170, kWAlias = 170, kWNote = 130;
+        const double kWCheck = 34, kWName = 200, kWEntries = 62, kWEmail = 300, kWAlias = 170, kWNote = 130;
 
         auto makeCell = [](const std::wstring& text, double width, bool bold) {
             Controls::TextBlock tb;
@@ -243,7 +243,9 @@ namespace winrt::FishBalanceWinUI::implementation
 
         st->emailBox = Controls::TextBox();
         st->emailBox.MaxLength(static_cast<int32_t>(kMaxEmailFieldLength));
-        st->emailBox.Width(300);
+        st->emailBox.Width(460);                      // v0.27.11: wide, and wraps onto more lines, so a list of several addresses can be read
+        st->emailBox.TextWrapping(TextWrapping::Wrap);
+        st->emailBox.MaxHeight(96);
         st->emailBox.PlaceholderText(L"one or more addresses, separated by commas");
         st->dontEmail = Controls::CheckBox();
         st->dontEmail.Content(box_value(L"Don't email"));
@@ -256,6 +258,8 @@ namespace winrt::FishBalanceWinUI::implementation
         st->emailPanel.Children().Append(st->emailBox);
         st->emailPanel.Children().Append(st->dontEmail);
         st->emailPanel.Children().Append(st->saveEmail);
+        st->dontEmail.VerticalAlignment(VerticalAlignment::Top);   // v0.27.11: stay at the top when the box grows taller
+        st->saveEmail.VerticalAlignment(VerticalAlignment::Top);
 
         st->aliasBox = Controls::ComboBox();
         st->aliasBox.IsEditable(true);
@@ -532,7 +536,13 @@ namespace winrt::FishBalanceWinUI::implementation
                 line.Children().Append(makeCell(r.name, kWName, false));
                 line.Children().Append(makeCell(std::to_wstring(r.entries), kWEntries, false));
                 if (st->isSupplier)
-                    line.Children().Append(makeCell(EmailColumnText(r.email), emailW, false));
+                {
+                    // v0.27.11: hover shows the whole list when the column is too narrow
+                    auto emailCell = makeCell(EmailColumnText(r.email), emailW, false);
+                    if (!r.email.empty())
+                        Controls::ToolTipService::SetToolTip(emailCell, box_value(hstring{ EmailColumnText(r.email) }));
+                    line.Children().Append(emailCell);
+                }
                 line.Children().Append(makeCell(r.aliases, kWAlias, false));
                 std::wstring note = r.isMixed ? (r.inMaster ? L"mixed lot, in list" : L"mixed lot")
                                   : (!r.inMaster ? L"not in list" : (r.recent ? L"new" : L""));
@@ -822,6 +832,10 @@ namespace winrt::FishBalanceWinUI::implementation
                             MB_OK | MB_ICONWARNING);
                 return;
             }
+            const std::vector<EmailEndingWarning> oddEndings = FindUnusualEmailEndings(parsed.field.addresses); // v0.27.12: warn, never block
+            if (!oddEndings.empty() &&
+                MessageBoxW(Hwnd(), EmailEndingWarningText(oddEndings).c_str(), L"Check the Email Address", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) != IDYES)
+                return;
             EmailField toStore = parsed.field;
             toStore.dontEmail = st->dontEmail.IsChecked().Value();
             const std::wstring email = FormatEmailField(toStore); // "" = nothing to store; "!" = no address yet but never emailed

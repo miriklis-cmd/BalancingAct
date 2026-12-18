@@ -2302,6 +2302,63 @@ inline EmailFieldParse ParseEmailField(const std::wstring& text) {
     return r;
 }
 
+// v0.27.12: an address that is shaped like an address but ends oddly ("anc@anc.ocm") is WARNED about at save, never refused:
+// the app cannot know every real ending. Two-letter endings (country codes) are never questioned.
+inline std::wstring EmailEndingOf(const std::wstring& address) {
+    const size_t dot = address.rfind(L'.');
+    std::wstring e = dot == std::wstring::npos ? std::wstring() : address.substr(dot + 1);
+    for (wchar_t& c : e) c = static_cast<wchar_t>(towlower(c));
+    return e;
+}
+inline bool IsUsualEmailEnding(const std::wstring& ending) {
+    if (ending.size() == 2) return true;
+    static const wchar_t* const kUsual[] = { L"com", L"net", L"org", L"edu", L"gov", L"mil", L"int", L"biz", L"info", L"name", L"pro",
+                                             L"xyz", L"app", L"dev", L"online", L"shop", L"site", L"store", L"tech", L"club", L"fish",
+                                             L"mobi", L"asia", L"cloud" };
+    for (const wchar_t* u : kUsual) if (ending == u) return true;
+    return false;
+}
+// Edit distance with swapped neighbours counting as one step ("ocm" -> "com" is 1).
+inline size_t EmailEndingDistance(const std::wstring& a, const std::wstring& b) {
+    std::vector<std::vector<size_t>> d(a.size() + 1, std::vector<size_t>(b.size() + 1, 0));
+    for (size_t i = 0; i <= a.size(); i++) d[i][0] = i;
+    for (size_t j = 0; j <= b.size(); j++) d[0][j] = j;
+    for (size_t i = 1; i <= a.size(); i++)
+        for (size_t j = 1; j <= b.size(); j++) {
+            const size_t cost = a[i - 1] == b[j - 1] ? 0 : 1;
+            d[i][j] = (std::min)({ d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost });
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = (std::min)(d[i][j], d[i - 2][j - 2] + 1);
+        }
+    return d[a.size()][b.size()];
+}
+// "" when nothing close enough is found.
+inline std::wstring SuggestEmailEnding(const std::wstring& ending) {
+    static const wchar_t* const kCommon[] = { L"com", L"net", L"org", L"edu", L"gov", L"biz", L"info" };
+    for (const wchar_t* c : kCommon) if (EmailEndingDistance(ending, c) <= 1) return c;
+    return L"";
+}
+struct EmailEndingWarning { std::wstring address; std::wstring ending; std::wstring suggestion; };
+inline std::vector<EmailEndingWarning> FindUnusualEmailEndings(const std::vector<std::wstring>& addresses) {
+    std::vector<EmailEndingWarning> out;
+    for (const std::wstring& a : addresses) {
+        const std::wstring e = EmailEndingOf(a);
+        if (!IsUsualEmailEnding(e)) out.push_back({ a, e, SuggestEmailEnding(e) });
+    }
+    return out;
+}
+// The question put to the user before saving; they answer Yes (save anyway) or No (go back and fix it).
+inline std::wstring EmailEndingWarningText(const std::vector<EmailEndingWarning>& w) {
+    std::wstring t;
+    for (const EmailEndingWarning& x : w) {
+        t += x.address + L"  ends in \".";
+        t += x.ending + L"\", which is an unusual ending.";
+        if (!x.suggestion.empty()) t += L" Did you mean \"." + x.suggestion + L"\"?";
+        t += L"\n";
+    }
+    t += L"\nSave it anyway?";
+    return t;
+}
+
 // "a@x.com; b@y.com" (no setting marker).
 inline std::wstring JoinEmailAddresses(const std::vector<std::wstring>& addresses) {
     std::wstring o;

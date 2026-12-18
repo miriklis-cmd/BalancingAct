@@ -10,9 +10,13 @@ A WinUI 3 (C++/WinRT) front end that shares its logic with the Win32 app. It rea
       winui\
         FishBalanceWinUI.slnx
         FishBalanceWinUI\        the WinUI project (XAML, MainWindow.xaml.cpp/.h, .idl, manifests, assets)
+          Forms\                the screens split out of MainWindow.xaml.cpp (Settings, autosave recovery, summary tabs, Manage Names,
+                                mixed lots, shared lists, central folder, Finalise checks); each is `#include`d at the end of
+                                MainWindow.xaml.cpp
         packages\                NuGet packages - created by restore, NOT in Git
 
-The project finds the shared code through `$(ProjectDir)..\..` (the repo root), so it builds from any clone.
+The project finds the shared code through `$(ProjectDir)..\..` (the repo root), so it builds from any clone. The version number
+is the ONE `version.h` at the repo root; there is no copy under `winui\`.
 
 ## Build
 
@@ -31,4 +35,7 @@ Packaging > Choose Certificate > Create..., or copy the key from your old workin
   set to "Not Using", because it must include `winsock2.h` before `windows.h`.
 - New methods or event handlers need the declaration in `MainWindow.xaml.h` as well as the definition in
   `MainWindow.xaml.cpp`.
-- Never commit `names.txt`, `*.fbd`, `client_secret*.json` or anything from the data folder.
+- Never commit `names.txt`, `*.fbd`, `client_secret*.json` or anything from the data folder. The repository is public: no real
+  supplier names, addresses or PC names in code, comments or tests either (use placeholders and made-up names).
+- New screens go in `Forms\` as their own file, not in `MainWindow.xaml.cpp` (see ROADMAP.md, D6).
+- The Print Preview is a full-window overlay in `MainWindow.xaml.cpp`, not a ContentDialog (a ContentDialog cannot be widened).

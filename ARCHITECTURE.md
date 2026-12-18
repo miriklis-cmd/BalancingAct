@@ -7,7 +7,7 @@ rediscover the same mistakes that have already been made and fixed once.
 ## Big picture
 
 Win32 C++ application, no external UI framework (no MFC, no WTL, no Qt) — plain
-`CreateWindowExW` + a manual `WndProc` message loop. `main.cpp` (~3,250 lines) still holds the main window's
+`CreateWindowExW` + a manual `WndProc` message loop. `main.cpp` (~3,500 lines) still holds the main window's
 `WndProc`, startup, the entry-form actions, file operations and the Finalize Day popup; everything else has been split
 into `src/` (see below).
 The environment Claude works in has no MSVC and cannot run Windows code. It can compile and run the portable unit
@@ -20,7 +20,7 @@ tested by Jack. Treat every edit with that level of care.
 The source is being split into `src/core`, `src/data`, `src/services` and `src/forms` - see
 `src/README.md` for what each holds and the one rule: dependencies only point downward
 (forms -> services -> data -> core). Do not add a Windows UI call to core/data/services code.
-The split is staged (ROADMAP.md "Where we are"); code not yet moved still lives in `main.cpp`.
+The split is done as far as is planned (`src/README.md`); code not yet moved still lives in `main.cpp`.
 
 ## Windows in the app
 
@@ -50,8 +50,8 @@ There are eight top-level windows, each with its own `WndProc`. The main window 
 6. **Settings window** (`src/forms/SettingsWindow.cpp`, v0.22.0) - tabbed (Email, Backups and flags, Display and printing,
    Data and about). Tab labels must not contain `&` (it is eaten as a mnemonic): use "and". Layout is fixed pixel
    positions through `S()`; the Email page is the tallest, so check it fits when adding a control.
-7. **Email notes dialog** (`src/forms/EmailNotesWindow.cpp`, v0.24.0) - `ShowEmailNotesDialog(data, notes)` returns
-   `Cancel`, `Skip` or `Create`. Own window class, disables the owner, runs a nested message loop with `IsDialogMessage`.
+7. **Email notes dialog** (`src/forms/EmailNotesWindow.cpp`, v0.24.0; v0.27.0 adds a per-supplier "Don't email this supplier today" tick) - `ShowEmailNotesDialog(data, notes, dontEmailToday)` returns
+   `Cancel`, `Skip` or `Create`; `dontEmailToday` is in/out (Cancel leaves it unchanged; Create and Skip return the final set). Own window class, disables the owner, runs a nested message loop with `IsDialogMessage`.
    Control IDs `ID_NOTES_*` are in `ControlIds.h`. The WinUI edition builds its own dialog in code in `DoEmailSuppliers`.
 8. **Handling fees review** (`src/forms/HandlingFeeReviewWindow.cpp`, v0.25.17) - `ShowHandlingFeeReview(owner, entries, rows, suggested, holderNames, ticked)`, shown by the Finalize popup. Same lifecycle as the Email notes dialog with one difference: it disables and re-enables its **owner (the Finalize popup)**, never the main window, because the main window is already disabled by the Finalize popup and must stay so. A list view with check boxes (`LVS_EX_CHECKBOXES`; set a check state only AFTER the row is inserted), answers `DM_GETDEFID`. The WinUI edition does the same with a `ContentDialog` inside `ShowFinalizeDialog`.
 
@@ -157,7 +157,9 @@ while the first is still open. `DoEmailSuppliers()` opens one draft at a
 time and waits for explicit user confirmation before opening the next.
 Also always check `ShellExecuteW`'s return value (`> 32` means success) —
 it fails silently otherwise, which looked exactly like "nothing happens"
-in an earlier bug.
+in an earlier bug. Since v0.27.0 a supplier can have several addresses: `BuildMailtoUri` puts the first in To and the rest in
+`cc=`, and `BuildSupplierEml` writes `To:` and `Cc:` headers; each address is validated and encoded on its own (see "Supplier
+email field" below).
 
 ### Combo boxes and clip styles (v0.10.10 - tried, made it worse, reverted)
 Adding `WS_CLIPCHILDREN` to the main window and `WS_CLIPSIBLINGS` to the Supplier/Species combos to cure the
@@ -189,15 +191,54 @@ The classic `GetOpenFileNameW` ignores `lpstrInitialDir` after the first use in 
 the modern one cannot be created. File > Open and Save As still use the classic dialog on purpose (opening in the
 last-used folder is the wanted behaviour there).
 
+### Supplier email field (v0.27.0): one string, three jobs
+
+A supplier's email is still ONE string per supplier (`g_supplierEmails` / `m_supplierEmails` / `NameList.emails`), so rename,
+merge, remove, undo and the shared-list sync all carry it without change. The string holds up to 5 addresses separated by "; "
+and may start with "!" meaning "don't email" (a bare "!" = flagged, no address). Always go through the helpers in
+`FishBalanceCore.h` (`ParseEmailField`, `FormatEmailField`, `HasEmailAddress`, `DontEmailSupplier`, `EmailColumnText`,
+`DefaultDontEmailToday`, `SuppliersToEmail`); never split the string by hand. A blank address does NOT mean "don't email" - such a
+supplier still gets a draft with a blank To line. The names file loader validates the field and keeps the "!" even if the
+addresses are invalid. Never put `|`, `!` or a line break in the visible address box (Manage Names rejects them).
+
+### Local-first shared files (v0.25.45-0.25.60)
+
+The central folder (a Samba share on the Linux Dell) is only ever a destination or a second copy: entry, autosave, Save and
+Finalise must never wait for it. Everything that touches it returns a result instead of throwing, gives up quickly when it is
+unreachable (a 3 second check; automatic syncs then pause for five minutes), and never replaces a different record. The pieces:
+`src/core/CentralCopyLogic.h` and `src/data/CentralCopy.h` (Finalise copy and catch-up), `src/core/NameSyncLogic.h` and
+`src/data/NameSync.h` (names.txt / mixedlots.txt: take, send or combine, using the fingerprint of the shared file this PC last saw
+in `shared_sync.txt`), `src/core/OpenCheckLogic.h` and `src/data/OpenCheck.h` ("Saved <time>" and the newer-copy warning at Open).
+Both apps call the same shared code; only the screens differ. New file work for the central folder goes in `src/data`, with the
+decision in a pure `src/core` function that has unit tests.
+
+### Excel export (v0.26.4)
+
+`src/core/XlsxWriter.h` writes a stored (uncompressed) zip and the OOXML parts by hand; cells are inline strings or numbers, NEVER
+formulas (a note starting with "=" must show as text), sheet names are sanitised, and the CRC32 must stay correct or Excel
+reports a corrupt file. `src/core/ReportSheets.h` builds the four report sheets from the entries, using the same grouping as the
+screens. `CsvExport.*` picks the writer by file extension. Validate any change by opening the result in Excel or LibreOffice.
+
+### Unusual-price flag exemptions (v0.26.2)
+
+`IsPriceCheckExemptLine` (a Fee or Distributed line, or price under 0.00005) is left out of the baseline and never flagged
+(`GatherOtherPricesForSpecies`, `ReevaluateOutlierFlagsForSpecies`). `ClearExemptLinePriceFlags` runs when a file loads (Win32
+`LoadFromFile`; WinUI inside `ClearMixedLotPriceFlags`), and marking a line as fee or sale re-evaluates its species. Keep any new
+way of changing a line's type or price going through the same re-evaluation.
+
 ## The WinUI edition (`winui/`, v0.23.x)
 
 A second front end for the same data and the same logic. Both apps read and write the same files in `C:\BalancingAct\data` and share one version number (`version.h`).
 
-- **Shared (compiled by both):** everything in `src/core`, `src/data` (`AutosaveShared.h`, `FishBalanceWin32IO.h`, `UserSettings.h`) and `src/services` (print, report render, CSV, email, Gmail). New logic goes here, with tests, so both apps get it.
-- **WinUI only:** `winui/FishBalanceWinUI/` - `MainWindow.xaml` (layout), `MainWindow.xaml.cpp` (the screens and dialogs, about 3,350 lines after the D6 pieces moved out to `Forms/` - Settings, autosave recovery, the summary tabs and, from v0.25.36, Manage Names - the equivalent of the Win32 `forms/` layer; splitting the rest is on the roadmap, Phase D6), `App.*`.
+- **Shared (compiled by both):** everything in `src/core`, `src/data` (`AutosaveShared.h`, `FishBalanceWin32IO.h`, `UserSettings.h`, `NameSync.h`, `CentralCopy.h`, `OpenCheck.h`) and `src/services` (print, report render, CSV, email, Gmail). New logic goes here, with tests, so both apps get it.
+- **WinUI only:** `winui/FishBalanceWinUI/` - `MainWindow.xaml` (layout), `MainWindow.xaml.cpp` (the screens and dialogs, about 3,600 lines after the D6 pieces moved out to `Forms/` (Settings, autosave recovery, summary tabs, Manage Names, mixed lots, shared lists, central folder, Finalise checks) - Settings, autosave recovery, the summary tabs and, from v0.25.36, Manage Names - the equivalent of the Win32 `forms/` layer; splitting the rest is on the roadmap, Phase D6), `App.*`.
 - **Unity includes:** `ReportRender.cpp`, `PrintJob.cpp`, `CsvExport.cpp` and `Email.cpp` are `#include`d into `MainWindow.xaml.cpp` rather than added as project items (they must not be added to the project as well). `GmailDraft.cpp` is the exception - it needs winsock before windows.h, so it IS a project item with precompiled headers off.
 - **Deploying:** a packaged WinUI app only runs after Visual Studio deploys it (package identity); build and deploy from `winui/FishBalanceWinUI.slnx`. A copy deployed from another folder must be removed first (`Get-AppxPackage -Name <guid> | Remove-AppxPackage`).
 - **Windows 11 print dialog:** the Windows dialog ignores a pre-selected printer, so WinUI has its own Print dialog and prints straight to the chosen printer (`PrintBreakdownJobDirect`); Win32 keeps the classic dialog by forcing it with a print hook when a printer is chosen.
+- **Print Preview is a full-window overlay, not a ContentDialog (v0.26.1).** A ContentDialog is stuck at about 550 px wide and cannot
+  be widened. `PrintPreviewOverlay` is a Grid spanning the window (background copied from the root grid) with a top bar (heading,
+  Previous / Next, a Size box 25-200%, Print, Close) and a ScrollViewer around the page image. Esc closes it, `release()` breaks the
+  reference cycles, and `FindNamedElement(RootGrid(), L"PrintPreviewOverlay")` guards against opening it twice.
 - **Per-app settings:** window position uses separate keys (`WUI*` for WinUI) so the apps never move each other's window.
 
 ## Data flow
@@ -219,12 +260,13 @@ A second front end for the same data and the same logic. Both apps read and writ
 
 `FishBalanceCore.h` exists as a separate, platform-independent header: it holds the
 parsing/aggregation/formatting/email-wording logic pulled out of `main.cpp` specifically so it can be covered by a real,
-compiler-verified automated test suite (`tests/`, doctest-based, 353 cases - see
+compiler-verified automated test suite (`tests/`, doctest-based, 456 unit cases - see
 README.md's "Note on testing" and Testing.md). Claude runs it with g++ in its own environment; Jack runs it with
 MSVC via `run_tests.bat`/`run_tests.ps1`. That suite is real
 coverage, not a substitute for the steps below - it just covers the
 portable half of the codebase. A second suite (`tests/win32_integration/`,
-also run by `run_tests.bat`) exercises the Win32 file I/O for real, but
+also run by `run_tests.bat`; 47 cases) exercises the Win32 file I/O, the shared-list and central-copy code against real folders, and
+the control length limits for real, but
 window/printing behavior is still checked by hand. All build paths use the
 same warning gate (MSVC `/W4 /WX`). MSVC is the only build.
 

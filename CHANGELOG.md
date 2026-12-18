@@ -15,13 +15,13 @@ Decided with Jack 2026-10-14: the `main.cpp` split is **0.10.0**, and every upda
 **0.10.x**. The next new *feature* after the split is **0.11.0**. Move to **1.0.0** only when the app is ready
 for prime time (released).
 
-## [Unreleased]
+## Notes never given a version (older; kept as written)
 
 - **`tools/compare_to_excel.py`** (+ `tools/fbd_breakdown.cpp`): checks the app against the Excel workbook. Runs `xlsx_to_fbd.py`, then the app's own core (`ParseFbdContent`, `BuildBreakdownData`, `ParseSumExprStrict`) on the result, and compares every Supplier/Product/Price line plus Debtor / Cash / Total / Entered Total with the workbook's `Breakdown` pivot and balance block, listing differences. `python tools\compare_to_excel.py BALANCE_PivotTable.xlsx --date 2026-11-10` (needs openpyxl and g++). First run on the real workbook: 250 entries, 128 Breakdown lines, all matched.
 - WinUI prototype (not part of the Win32 build): step 5c compacts the Data Entry grid; field labels became placeholders + tooltips; opening a file no longer reports "unsaved changes" (Debtor/Cash TextChanged arrives after the loading guard is cleared; now compared against the loaded/saved text); step 6a adds the Breakdown tab with a drill-down dialog; step 6b adds the By Species tab.
 - (nothing queued yet — see ROADMAP.md for what's planned next)
 
-## [Unreleased] - 2026-12-01 (documentation and tooling only; no application change)
+## Notes of 2026-12-01 (documentation and tooling only; no application change, never given a version)
 
 ### Documentation
 - `ROADMAP.md`: Price Guide questions and audit findings; **Sales History tab** layout agreed from a mock-up (species and supplier filters, supplier comparison, today versus history on By Species); proposed per-entry line type (Sale / Handling fee / Distributed ($0)) with a Finalize review of holder-supplier rows; per-name "mixed or combined lot" flag in Manage Names (left out of price figures, kept in kg and gross sales). Line type approved by Jack for a later app version (before production): Finalize review checks a settings list of holder suppliers (default Inlet Co); right-click works on multiple selected rows. New roadmap item D5a (UI-test helper cleanup, from an audit of `DumpTree`). Design only.
@@ -29,6 +29,139 @@ for prime time (released).
 
 ### Tooling
 - New `tools\stage0_scan_fbd.ps1`: read-only scan of `.fbd` files (counts, date and kgs/price statistics, hashes; prints no supplier, species, note or per-row price). Not yet run or tested on Windows.
+
+## [0.28.12] - 2026-12-18
+
+- Privacy tidy-up. Real values removed from everything that goes to GitHub: the Linux Dell's private network address (now `<LAN ADDRESS>` in the docs and `server-name` in code comments and in the two Settings example hints), and the database administrator's login name (now `<ADMIN LOGIN>` in the docs; the Stage 0, 2 and 5a scripts ask "Admin login name" when run, or read `FBM_ADMIN_USER`, and use `CURRENT_USER` inside the SQL). The only app change is the example text in the Settings page (Win32 and WinUI): `\\server-name\fbm` instead of a real address.
+- New `tools/privacy_scan.sh`: read-only scan for private addresses, Tailscale addresses, real login and PC names, private keys, client secrets, passwords in code, and files that must never be committed. Claude runs it before every zip. Its patterns are built from pieces so it does not contain the values it looks for.
+- `.gitignore`: the database library files (`libpq*.dll`, OpenSSL DLLs) and the `fbm_loader` program are never committed.
+- DevelopmentWorkflow.md: new standing rule "privacy scan before every zip".
+- Note: the old admin login name is still in one old commit on GitHub (in the proposal); removing it would need another history rewrite and was judged not worth it (a user name alone gets nobody in).
+
+## [0.28.11] - 2026-12-18
+
+- Step 5b (code only; no screen uses it yet, so both apps behave exactly as before): `src/data/PgClient.h` (portable) and `src/data/PgClientWin.h` (Windows only), both header-only so no project or build-script change. The apps will find `libpq.dll` next to their exe at run time (loaded by full path; its own dependencies are searched for only in that folder and the system folders, never the current folder or PATH) and hand its functions to `PgCheckConnection()`, which connects with a parameter list (never a built-up string), holds the session read-only with a 15-second statement limit, asks ONE select (server version, environment marker, number of days and their range, time of the last load), closes the connection, and reports in plain words. A wrong environment marker (test versus live), a missing marker, a refused connection, a rejected password, a missing table and a missing or wrong-bitness DLL each give a clear sentence. The password copy is overwritten after use and never appears in a report.
+- 13 new unit tests (`tests/test_pg_client.cpp`, using a pretend libpq so no database is needed; one Windows-only test that a missing DLL fails politely). Suite is now 510 cases, 2433 assertions, passing and warning-free under g++ here; the Windows-only part is compiled for the first time by Jack's `run_tests.bat` (/W4 /WX).
+- Stage 5a and the Stage 5a real-login check recorded as passed in Testing.md.
+
+## [0.28.10] - 2026-12-18
+
+- `tools/stage5a_dell.sh` and `tools/stage2_dell.sh`: the `passwords` step printed "Done." even when the database login had failed (a mistyped `<ADMIN LOGIN>` password), so a failed password step looked successful. It now stops with a clear message and a non-zero result. Found by Jack's first run of step 5a. No app change.
+
+## [0.28.9] - 2026-12-18
+
+- ROADMAP.md: the PostgreSQL item cleaned up and rewritten as a clear done / decided / next list; new committed item 8, the Price Guide tab, listing every wish and every accepted idea from Jack (2026-12-18) as things to be implemented. Docs only.
+
+## [0.28.8] - 2026-12-18
+
+- Step 5a (read-only database user): `tools/stage5a_dell.sh` (`check`, `create`, `passwords`, `undo`; creates `fbm_read_<env>` with login but no create/replicate/super rights and CONNECT on its own database only) and migration `db/migrations/0002_read_role.sql` (USAGE on schema `fbm`; SELECT only on `environment`, `sheet`, `entry`, `ingest_log`; not `schema_migrations`). `tools/fbm_migrate.sh verify` now also checks the read-only user (sections 6-8) when it exists, and passes `read_role` to migrations. If migration 0002 is applied before the user exists it stops harmlessly and keeps nothing.
+- Rehearsed on PostgreSQL 16: create, refuse a second create, apply 0002, verify (0 unexpected), the read user can SELECT the four tables and is refused everything else (including `schema_migrations`, any write, any create, connecting to the other environment), undo (data untouched, migration record cleared), and redo.
+- STAGE5_CONNECTIVITY_PLAN.md: Route A (tunnel) confirmed; step 5h (Load now button) added; the Price Guide questions Jack listed recorded. Home test result recorded (SSH over Tailscale and a tunnel work from the Lenovo at home).
+
+## [0.28.7] - 2026-12-18
+
+- STAGE5_CONNECTIVITY_PLAN.md updated with Jack's answers: D1 (the Linux Dell loads on a timer, new step 5g), D2 (read-only users for PCs) and D3 (library loaded at run time) agreed; D4 (how a PC reaches the database) and D5 (where the PC keeps the password) still open. Docs only.
+
+## [0.28.6] - 2026-12-18
+
+- New `STAGE5_CONNECTIVITY_PLAN.md`: the plan for connecting the apps to the database (decisions D1-D5, steps 5a-5f, the 32-bit Win32 question, where DLLs would come from). Plan only; nothing built or installed. Stage 6 results recorded in Testing.md and ROADMAP.md.
+
+## [0.28.5] - 2026-12-18
+
+- The loader (Stage 6 groundwork, no app change): `src/core/IngestSql.h` (portable: strict UTF-8 reading, day checks, decide new/changed/unchanged, build one transaction per day), `tools/fbm_loader.cpp` (reads a folder of day files and prints SQL; never touches a database or a file) and `tools/fbm_ingest.sh` (`report`, `load`, `check`; logs in as the app user; reads the folder with sudo; refuses a wrong database or environment marker; one transaction per day).
+- Rules: only files directly in the folder named like `2026-12-16.fbd` are read (sub-folders such as `replaced` are never entered); a file is skipped and reported (never repaired) if it has no valid FINALIZED= date, if the name does not match it, if a weight has more than one decimal place, if a value is negative or too large, or if a name has a control character; an empty folder stops the run; days in the database but not in the folder are only reported, never deleted; rows without an entry date and rows whose entry date differs from the day are counted in the report and stored as they are.
+- 17 new unit tests (`tests/test_ingest_sql.cpp`): suite is now 497 cases, 2366 assertions, all passing. Rehearsed end to end on PostgreSQL 16 with made-up files: report, load, load again (nothing to do), change a day (replace, logged), skipped file, and the stored values.
+
+## [0.28.4] - 2026-12-18
+
+- Stage 4 (repository-only part): first database migration `db/migrations/0001_price_history.sql` (schema `fbm`: `environment`, `schema_migrations`, `sheet`, `entry`, `ingest_log`, with explicit grants and no default privileges) and the runner `tools/fbm_migrate.sh` (`status`, `apply`, `verify`). The runner logs in as the owner user, refuses a wrong database or environment marker, refuses to continue if an applied migration's file has changed, and applies each migration and its record in one transaction.
+- `entry` has a nullable `line_type_stored` column (what the file said; NULL = no type), as decided in proposal 13.2.
+- Rehearsed here on PostgreSQL 16: apply, apply again, verify (0 unexpected privileges), the app user can insert/read/delete days and append to the log without a sequence grant, and is refused UPDATE, TRUNCATE, DELETE on the log, any change to the environment marker, and creating anything. Not yet run on the Linux Dell. No app change.
+- Stage 2 results recorded in Testing.md (passed).
+
+## [0.28.3] - 2026-12-18
+
+- Stage 2 script `tools/stage2_dell.sh` for the Linux Dell: `check` (read-only), `create` (4 users, 2 databases, isolation; refuses if any fbm_ name exists), `passwords` (typed at a prompt, never saved), `verify` (read-only), `undo` (removes only the fbm_ objects; asks for YES). Rehearsed on PostgreSQL 16 here, including a second create after undo. No app change.
+- Stage 0 results for the Lenovo and the central folder recorded in POSTGRES_INTEGRATION_PROPOSAL.md.
+
+## [0.28.2] - 2026-12-18
+
+- Docs and tools only. Stage 0 results for the Linux Dell recorded in POSTGRES_INTEGRATION_PROPOSAL.md (no private names or addresses). `tools/stage0_dell.sh` now reads the central share folder with sudo, because the first run could not see it (the share folder is closed to other users).
+
+## [0.28.1] - 2026-12-18
+
+- Docs and tools only (no change to either app). PostgreSQL decisions from Jack recorded in POSTGRES_INTEGRATION_PROPOSAL.md and ROADMAP.md: Stage 0 approved, loader on the Linux Dell, libpq, dateless rows not expected, entry-vs-Finalise date mismatch allowed with a warning, backups not for now, and real use since 2026-12-16.
+- New read-only inventory scripts: `tools/stage0_dell.sh` (run on the Linux Dell: central folder contents, PostgreSQL facts, firewall, SSH, Tailscale; one password prompt for the database and one for sudo) and `tools/stage0_pc.ps1` (run on each PC: Windows version, Tailscale, 32/64-bit exes, ODBC and libpq, tunnel, SSH client). Both only print. NOT YET RUN; written without PostgreSQL or PowerShell here, so the first run is Jack's.
+
+## [0.28.0] - 2026-12-18
+
+### Added
+- **Stage 4, first part (repository only; no database, nothing in either app calls it yet).** New `src/core/SalesRows.h`, portable and unit tested (new `tests/test_sales_rows.cpp`, 23 new cases; 480 in all):
+  - a finalised day's entries become plain rows (`BuildSheetRows`) and a 64-character **fingerprint** built from the same rows (`SheetFingerprint`: SHA-256 of a canonical text, `FBMFP1`, as in POSTGRES_INTEGRATION_PROPOSAL.md 6.5). It changes if a name, kg, price, entry date, price flag, line type or the row order changes, and ignores notes, books, the typed kgs expression, line endings and file times;
+  - a portable SHA-256 (`Sha256Hex`), checked against the standard test vectors (the proposal planned the Windows CNG library; a portable one needs no Windows and can be tested everywhere);
+  - the Sales History counting rules from proposal 13.2 and 13.4: stored line type wins, otherwise price 0 = distributed and price above 0 = a sale "by rule" (counted so Sales History can say how many rows were classified that way); species price statistics (weighted average, highest, lowest, last sale) over sale rows only, price above 0, kg above 0, mixed lots excluded, optional inclusive date range, undated rows left out of date-filtered results and counted; supplier sold kg and gross sales (mixed lots included, distributed and fees reported apart).
+- Still to do in Stage 4: the migration files and runner, and the consolidation copy-in step (both need the schema decisions in the proposal).
+
+## [0.27.20] - 2026-12-18
+
+- Docs only: Testing.md "tick every supplier" (0.27.0) ticked; new standing rule in DevelopmentWorkflow.md and Testing.md: Jack runs `run_tests.bat` after every zip, so it is assumed to pass and is not listed as a check.
+
+## [0.27.19] - 2026-12-18
+
+- Docs only: Testing.md K10 confirmed and K11 (Copy Finalised Days to Central Folder) ticked on Jack's word - he used it on 2026-12-17.
+
+## [0.27.18] - 2026-12-18
+
+- Docs only: Testing.md K9 to K12 re-checked against the record at Jack's request. K9, K10 and K12 now carry the evidence found; K11 (Copy Finalised Days) has no record of ever being run and is back to unticked.
+
+## [0.27.17] - 2026-12-18
+
+- Win32 Manage Names: hovering an Email or Also known as cell that is too narrow for its text now shows the whole text in a tooltip (WinUI already had this). Requested by Jack.
+- Testing.md: results recorded (columns, display, Alt keys, grey-strip glitch, network-unplugged message, K4 to K12, K14, K15).
+
+## [0.27.16] - 2026-12-18
+
+- Docs only: went back through Testing.md and the chat for results Jack had already given. K16, K17 and K18 were already passed earlier and are now ticked; K4 and K6 noted as partly seen.
+
+## [0.27.15] - 2026-12-18
+
+- Docs only: recorded more of Jack's results in Testing.md (rename/merge with two addresses; K1 Kgs rules and K3 $0 lines tested in daily use; K13 start-up away from the share known to work; K2 hand-edited files marked not needed).
+
+## [0.27.14] - 2026-12-18
+
+- WinUI: the menus now have access keys, so Alt then a letter opens them like every other Windows app (Alt, F = File; Alt, E = Edit; Alt, T = Tools; Alt, H = Help), and Alt, F, S = Save and so on. Letters match the Win32 menu where they exist. Requested by Jack.
+- Testing.md: results recorded (0.27.0 checks, 0.27.12, 0.27.7 test run) and a condensed list of 18 "Key older checks" added.
+
+## [0.27.13] - 2026-12-17
+
+- Win32 Manage Names: the list columns now share the list's width (Name 26%, Email 44%, Also known as 30% of the space left after Entries and the note column), and follow the window when it is resized. In 0.27.11 the wider Email column pushed "Also known as" and the "new" column off the right edge. WinUI was already fine. Found by Jack from a screenshot.
+
+## [0.27.12] - 2026-12-17
+
+- Saving an email address whose ending looks wrong (`anc@anc.ocm`) now asks first: it names the address, suggests the likely fix (".com") and asks "Save it anyway?" (default No). It warns, never blocks, so a real but unusual address can still be saved. Two-letter endings (country codes) are never questioned. Both apps; new unit test (457 cases). Found by Jack testing 0.27.0 check 2.
+
+## [0.27.11] - 2026-12-17
+
+- Manage Names: a supplier's list of several email addresses can now be read. Win32 and WinUI: the Email box is wider and wraps onto more lines (Win32: two to three lines; Enter still saves), and the Email column is wider. WinUI: hovering the Email column shows the whole list. Found by Jack testing 0.27.0 check 1 (the second address was cut off).
+
+## [0.27.10] - 2026-12-17
+
+- Docs only: recorded Jack's passed checks (0.26.2 all five; 0.27.7 Finalise list on the Lenovo) in Testing.md and ROADMAP.md. The HP check is still to do.
+
+## [0.27.9] - 2026-12-17
+
+Documents only; no behaviour change. The other markdown files were brought up to date with the code, the roadmap and the working rules:
+`README.md` (both editions, Excel export, several addresses and Don't email, Finalise warnings and the central-folder copy, shared files, the
+current file table), `src/README.md`, `ARCHITECTURE.md` (the supplier email field, local-first shared files, Excel export, the price-flag
+exemptions, the WinUI Print Preview overlay, current test counts), `DevelopmentWorkflow.md` (the delivery rules agreed with Jack, and the
+procedure for rewriting git history), `BUSINESS_RULES.md` (the email rules only), `DATA_FORMATS.md` (the multi-address / "!" email field, the
+holder-supplier default, Excel export, the data-folder file list), `SecurityHardeningRegister.md` (items 23-28), `Testing.md` (a where-to-start
+note, test counts), `LINUX_DELL_FILE_SHARE_SETUP.md` and `NETWORK_ARCHITECTURE.md` (status lines), `winui/README.md`, and the headings of the two
+old "[Unreleased]" blocks in this file. `AuditFindings_2026-09-30.md` was checked and is already correct.
+
+## [0.27.8] - 2026-12-17
+
+Documents only; no behaviour change. `ROADMAP.md` rewritten as a short current plan (about 200 lines instead of 470), checked against the code, the docs and the working chat: what is built, what Jack has tested, what is waiting for his ticks, the ordered next steps, the production plan with status, the backlog, known problems and the decisions on record (including the versioning rule, the Gmail-drafts and email decisions, and the public-repository rule). The old text was moved word for word into `ROADMAP_ARCHIVE.md` ("Moved from ROADMAP.md on 2026-12-17").
 
 ## [0.27.7] - 2026-12-17
 
@@ -188,7 +321,7 @@ Changes found while testing 0.25.45 (a changed build must have its own version n
 ## [0.25.45] - 2026-12-09
 
 ### Added
-- **Finalize copies each finalized day to the central folder on the Linux Dell** (both apps). New setting "Central folder" (`CENTRALDIR` in settings.txt, for example `\\192.168.0.5\fbm`; blank = off). After the day is saved on this PC, the record is copied to `<central>\history\<date>.fbd`. The day is always saved locally first, and nothing about entry, autosave or Finalize depends on the network: if the Linux Dell cannot be reached the day stays saved and the message says it was NOT copied yet.
+- **Finalize copies each finalized day to the central folder on the Linux Dell** (both apps). New setting "Central folder" (`CENTRALDIR` in settings.txt, for example `\\<LAN ADDRESS>\fbm`; blank = off). After the day is saved on this PC, the record is copied to `<central>\history\<date>.fbd`. The day is always saved locally first, and nothing about entry, autosave or Finalize depends on the network: if the Linux Dell cannot be reached the day stays saved and the message says it was NOT copied yet.
 - **A different record for the same day is never replaced.** The copy is made only when nothing is there yet, or when the central file is exactly what this PC itself sent before (a correction). If the central folder holds anything else for that date (another PC's record, or a hand edit) it is left alone and the message says so. This PC keeps a small ledger of what it sent (`central_sent.txt` in the data folder). The copy is read back and compared before it counts as done.
 - **File > Copy Finalized Days to Central Folder** (both apps): copies every finalized day on this PC that the central folder is missing, for days finalized while the Linux Dell was off. The WinUI app looks in the history folder next to the open file as well as the shared data folder's history.
 - New `src/core/CentralCopyLogic.h` (the rules and the 64-bit FNV-1a fingerprint; portable, unit tested), `src/data/CentralCopy.h` (the file work; header only), WinUI `Forms/CentralFolder.cpp`. Seven new unit tests; six new Windows integration tests against real folders.

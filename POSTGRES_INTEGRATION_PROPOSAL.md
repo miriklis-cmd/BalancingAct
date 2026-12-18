@@ -26,7 +26,7 @@ Finalize business rule; revisions 1, 2, 3, 3a, 3b and 3c were the same day). **T
 - The finalized file's trading-day identity (the operator-selected Finalize date) and the individual entry dates stay
   conceptually distinct even though they are expected to match in normal operation.
 - **One active ingestion writer initially**; no local `pg_ingest.txt`.
-- No new PostgreSQL extensions or global configuration changes; the existing `pgadmin_admin`, Tailscale and pgAdmin
+- No new PostgreSQL extensions or global configuration changes; the existing `<ADMIN LOGIN>`, Tailscale and pgAdmin
   administration arrangements stay unchanged; no BinTracker resources are created or modified.
 
 Still undecided (not settled): ODBC versus libpq; the restricted SSH identity (unapproved); backup destination and
@@ -63,8 +63,63 @@ schedule (direction: a second PC or NAS share); the central storage location; th
 | Entry date versus Finalize date mismatch | needs investigation: reject, warn or permit as an exception, separating legitimate exceptions from accidents | open; 6.1 |
 | Forwarding-only SSH key | **Not yet** | unapproved possibility (4.3) |
 | Backup destination | direction: **a second PC or NAS share** | host, schedule, credentials still need approval |
-| Stage 0 | **Not yet run** | Stage 0 is prepared in section 12 (including a read-only scan script) and awaits separate approval |
+| Stage 0 | **Done 2026-12-18 (see the two "Stage 0 results" sections)** | Stage 0 is prepared in section 12 |
 | ODBC versus libpq | **Not decided** | both open; ODBC provisional lean |
+
+## Decisions received from Jack (2026-12-18)
+
+| Topic | Jack's answer | Effect |
+|---|---|---|
+| Stage 0 inventory | **Approved** (read-only; steps A on the central folder, C and B) | run with `tools/stage0_dell.sh` (Linux Dell) and `tools/stage0_pc.ps1` (each PC), plus `tools/stage0_scan_fbd.ps1` pointed at the central share |
+| Where the loader runs | **Wherever makes most sense; the Linux Dell is fine as long as it is not memory intensive** | the loader will be a small command-line program (built with g++ against libpq on the Dell), reading the files in `/srv/fbm/history` and writing a few hundred rows a day; decision 18c: initial ingest machine = the Linux Dell |
+| Client library | **libpq** | decision 21 closed; ODBC dropped |
+| Rows with no entry date (17a) | no test files will be loaded, so there should be none | policy stays "preserve as missing, count and disclose" (6.1); the first-load manifest (13.5) shows any that appear |
+| Entry date differs from the Finalise date (17b) | **allowed, with a warning on entry and at Finalise** | already built (Finalise warning, 0.25.44); ingest permits and reports |
+| Backups | not set up; **"don't worry for now"** | decision 23 stays open; no live data should be relied on until a restore drill is done (stage 7) |
+| Production | **Jack has used the app for real since 2026-12-16 (three days by 2026-12-18). Anything saved on the central server is correct.** | the central history folder is the first-load source (13.5): real days, not test days |
+
+## Stage 0 results (2026-12-18) - the Linux Dell (B1-B9), read-only
+
+Run by Jack with `tools/stage0_dell.sh`; nothing was changed. Device names, addresses and account names from the output are not recorded here.
+
+| Item | Result |
+|---|---|
+| PostgreSQL | 18.7 (Ubuntu build from the PostgreSQL project's repository), one cluster `main`, port 5432, online, not in recovery |
+| Listening | `localhost` only; `max_connections` 100; passwords stored with scram-sha-256; SSL on |
+| Databases | only `postgres`, `template0`, `template1`. **No `fbm_*` database or role exists; no BinTracker database exists on this cluster** |
+| Roles | `<ADMIN LOGIN>` (login, **can create databases and roles, not a superuser**) and `postgres`; no other login roles; no custom memberships |
+| `pg_hba.conf` | local = peer; `127.0.0.1` and `::1` = scram-sha-256 only; no network rules. A Windows PC therefore reaches the database only through an SSH tunnel |
+| `pg_hba_file_rules` view | refused for `<ADMIN LOGIN>` (needs more rights); the file itself was read with sudo instead |
+| `public` schema | default (owner `pg_database_owner`, usage for everyone); no default privileges set |
+| Firewall (ufw) | active, default deny incoming; allows 22/tcp and 445/tcp from the home LAN only |
+| SSH | key login only (passwords off); local port forwarding allowed (so the existing tunnel works); Tailscale SSH is off |
+| Machine | 4 CPUs, 3.7 GiB memory (about 1.2 GiB free, swap lightly used), 100 GB free disk, `en_AU.UTF-8` present |
+| Central folder | **not readable by the login used (the share folder is closed to other users)**; the script now uses sudo for that part |
+
+What this settles: stage 2 (roles and databases) can be done as `<ADMIN LOGIN>`, with each step verified (3.4); nothing has to be undone first; the loader has enough memory
+and disk; a loader on the Linux Dell must run as, or with the group of, the share's account to read `/srv/fbm/history` (the share's permissions are not loosened for it).
+
+## Stage 0 results (2026-12-18) - the Lenovo and the central folder
+
+| Item | Result |
+|---|---|
+| Central history folder | 3 live day files (16, 17 and 18 December; 53, 151 and 102 rows). Every row has a date; each file's finalised date matches its name; weights all 1 decimal (largest 1007.4); prices at most 2 decimals (largest 102); no negatives; a zero price on the 17th (distributed lines) |
+| `history\replaced` | 5 older versions of the 16th and 17th, from re-finalising. **The loader reads only the files directly in `history`, never `replaced`** |
+| Windows | 64-bit Windows 11 class build; Windows OpenSSH client present in a normal PowerShell (the Visual Studio PowerShell has a different PATH and does not find it: use a normal PowerShell for the tunnel) |
+| Win32 app | **32-bit (x86)** |
+| WinUI app | 64-bit (x64) |
+| libpq | not installed on the PC; it will be shipped beside the apps. PostgreSQL's own Windows download is 64-bit only, so a 32-bit Win32 app needs a 32-bit libpq built (for example with vcpkg) or the Win32 app moved to 64-bit |
+| Tunnel | not running (expected) |
+
+**Decision (Jack, 2026-12-18):** the Win32 app should eventually read the database too. How (32-bit libpq via vcpkg, or a 64-bit Win32 build) is a Stage 5 decision;
+Stages 2 to 4 do not depend on it. Stage 0 is complete.
+
+## Stage 2 and Stage 4 status (2026-12-18)
+
+- **Stage 2 done** on the Linux Dell (`tools/stage2_dell.sh`): `fbm_test` and `fbm_live` with the four users, verified as designed (3.4 confirmed on PostgreSQL 18.7: the temporary `SET` grant allowed `CREATE DATABASE ... OWNER`, then was revoked).
+- **Migration 0001** (`db/migrations/0001_price_history.sql`) follows 6.4 and 6.5 with one addition: `fbm.entry.line_type_stored` (13.2). Supplier/species key columns (13.3 `key_version`) are **not** stored yet; keys are computed at query time, and a later migration can add them without losing anything because the database is rebuildable.
+- **Consolidation copy-in is not needed:** Jack confirmed the central `history` folder is correct and complete, so the loader reads only the files directly in `history` and never `history\replaced`.
+- **Runner** `tools/fbm_migrate.sh`: owner login, environment check, checksum check, one transaction per migration.
 
 ## 1. Current facts (as reported by Jack, 2026-12-01; not independently verified by me)
 
@@ -72,10 +127,10 @@ schedule (direction: a second PC or NAS share); the central storage location; th
 | Item | Current value | Class |
 |---|---|---|
 | Server | Dell Vostro 3750 laptop, Linux Mint 22.3 (Ubuntu 24.04 base), PostgreSQL 18.7, cluster `18/main`, port 5432, listens on localhost only, SCRAM-SHA-256 for localhost and for password encryption, data checksums on | Established |
-| Roles that exist | `postgres` (no password set) and `pgadmin_admin` (LOGIN, CREATEDB, CREATEROLE, not superuser; password is Jack's, never requested or written down; **not to be modified or repurposed**) | Established |
+| Roles that exist | `postgres` (no password set) and `<ADMIN LOGIN>` (LOGIN, CREATEDB, CREATEROLE, not superuser; password is Jack's, never requested or written down; **not to be modified or repurposed**) | Established |
 | Fish Balance / BinTracker databases or roles | none exist | Established |
-| Tailscale | installed on the Dell (`TAILSCALE IP`) and Jack's Windows Lenovo (`TAILSCALE IP`); Tailscale SSH connectivity verified; Windows OpenSSH key authentication works over it | Established |
-| LAN | Dell at `192.168.0.5`; UFW active, default deny; SSH from `192.168.0.0/24`; no router port forwarding; PostgreSQL not exposed on Tailscale or LAN | Established |
+| Tailscale | installed on the Dell and on Jack's Windows Lenovo (their Tailscale addresses are deliberately not written in this public repository); Tailscale SSH connectivity verified; Windows OpenSSH key authentication works over it | Established |
+| LAN | Dell at `<LAN ADDRESS>`; UFW active, default deny; SSH from `<LAN SUBNET>`; no router port forwarding; PostgreSQL not exposed on Tailscale or LAN | Established |
 | Existing admin path | pgAdmin 4 on the Lenovo through a Windows OpenSSH local tunnel `127.0.0.1:15432` -> Dell `127.0.0.1:5432` (`ADMIN USER@TAILSCALE IP`), "Dell PostgreSQL" shortcut, tunnel closes when pgAdmin closes (tested by Jack). **Working; not to be replaced or modified.** It is an *interactive administration* path, not an approved runtime architecture for Fish Balance | Established |
 | Hardware limits | about 3.7 GiB RAM, one mechanical HDD, shared with BinTracker's future needs | Established |
 | Win7 | the Windows 7 machine is assumed NOT to need PostgreSQL in the first implementation (section 9) | Established (planning assumption) |
@@ -157,7 +212,7 @@ Database level (what we control):
 | `fbm_app_test` | CONNECT only | **no CONNECT** |
 | `fbm_owner_live` | **no CONNECT** | owner; migrations; nothing else |
 | `fbm_app_live` | **no CONNECT** | CONNECT only |
-| `pgadmin_admin` | no CONNECT unless it deliberately grants itself access; may create, alter and drop the roles it created (it holds ADMIN OPTION on them, PostgreSQL 16+ behaviour, to verify) | same |
+| `<ADMIN LOGIN>` | no CONNECT unless it deliberately grants itself access; may create, alter and drop the roles it created (it holds ADMIN OPTION on them, PostgreSQL 16+ behaviour, to verify) | same |
 | `PUBLIC` | everything revoked, including CONNECT and TEMP | same |
 
 Object level inside each Fish Balance database (`<env>` = `test` or `live`). **There are no default privileges:** the
@@ -203,12 +258,12 @@ Therefore, truthfully:
 
 ### 3.4 Role creation, ownership hand-over (to verify on PostgreSQL 18.7)
 
-- `pgadmin_admin` (CREATEROLE) creates the four roles. In PostgreSQL 16+ the creator receives ADMIN OPTION on the
+- `<ADMIN LOGIN>` (CREATEROLE) creates the four roles. In PostgreSQL 16+ the creator receives ADMIN OPTION on the
   roles it created but not automatically the right to `SET ROLE` to them.
 - `CREATE DATABASE ... OWNER fbm_owner_<env>` needs the creator to be able to act as that role. Plan: grant
-  `pgadmin_admin` temporary `SET` (not `INHERIT`) on the owner role, create the database, then revoke that membership.
+  `<ADMIN LOGIN>` temporary `SET` (not `INHERIT`) on the owner role, create the database, then revoke that membership.
   If PostgreSQL 18.7 behaves differently, stage 2 stops and the exact error is reviewed; nothing is forced. **to verify**
-- After creation, `pgadmin_admin` has no CONNECT to the Fish Balance databases, so schema setup is done by logging in
+- After creation, `<ADMIN LOGIN>` has no CONNECT to the Fish Balance databases, so schema setup is done by logging in
   as `fbm_owner_<env>` (interactive password prompt) through the existing admin tunnel; no superuser and no `sudo -u
   postgres` is needed. **to verify**
 
@@ -216,7 +271,7 @@ Therefore, truthfully:
 
 `has_table_privilege(role, table, 'SELECT,INSERT')` is an **any-of** test, so every privilege is tested **one call per
 privilege**. The privilege-inquiry functions accept any role by name, so most checks need only a read-only session as the
-owner role or `pgadmin_admin` (no login as the runtime role, no operation attempted). They report the effective
+owner role or `<ADMIN LOGIN>` (no login as the runtime role, no operation attempted). They report the effective
 privilege (grants, ownership, membership and `PUBLIC`), not `pg_hba.conf`, row-level security or what a superuser can do.
 
 Classes (what each kind of test does to the server):
@@ -242,7 +297,7 @@ to make an isolation test pass (the `PUBLIC` limits are documented in 3.3, not a
 | T7 | I | test, live | for each app role on `fbm.environment` and `fbm.schema_migrations`: `SELECT` true; `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE` false | as stated |
 | T8 | I | test, live | for every sequence in `fbm`: `has_sequence_privilege(app role, seq, 'USAGE'/'SELECT'/'UPDATE')` | false (none granted) |
 | T9 | I | test, live | `select rolname, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, rolcanlogin, rolconnlimit from pg_roles where rolname like 'fbm\_%'` | all false except `rolcanlogin`; limits 1 (owner) / 2 (app) |
-| T10 | I | test, live | `pg_has_role(app, owner, 'MEMBER')`, `'USAGE'`, `'SET'` for both pairs and the cross-environment pairs; `select * from pg_auth_members where roleid::regrole::text like 'fbm\_%' or member::regrole::text like 'fbm\_%'` | all false; no memberships (a leftover `pgadmin_admin` entry other than its creator ADMIN OPTION fails) |
+| T10 | I | test, live | `pg_has_role(app, owner, 'MEMBER')`, `'USAGE'`, `'SET'` for both pairs and the cross-environment pairs; `select * from pg_auth_members where roleid::regrole::text like 'fbm\_%' or member::regrole::text like 'fbm\_%'` | all false; no memberships (a leftover `<ADMIN LOGIN>` entry other than its creator ADMIN OPTION fails) |
 | T11 | I | test, live | every object in schema `fbm`, the schema and the database are owned by the environment's owner role | all rows match |
 | T12 | I | test, live | `select * from pg_default_acl` in this database | **no entries for schema `fbm`** (none are used) |
 | T13 | I | test, live | no functions exist in `fbm`, or each has `EXECUTE` revoked from `PUBLIC` | none / revoked |
@@ -661,7 +716,7 @@ CREATE TABLE fbm.environment (
   mismatch with the connection file all stop the operation with an error and change nothing.
 - *Runtime cannot change it:* the app role holds only `SELECT` on `fbm.environment` and `fbm.schema_migrations`, by
   explicit grants (there are no default privileges to revoke from); tests T7 and T19 prove it. Only the owner role (and
-  `pgadmin_admin`, in a scratch database it owns) can change it.
+  `<ADMIN LOGIN>`, in a scratch database it owns) can change it.
 - *Every destructive command independently verifies the pair* (database name, marker), read from the live connection:
   `fbm_test` <-> `test`, `fbm_live` <-> `live`, `fbm_scratch_*` <-> `scratch`. Anything else (including a restored
   `live` marker inside a database whose name contains `scratch`) is treated as **live-class** and destructive commands
@@ -692,7 +747,7 @@ fbm.ingest_log (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamp
 writer and may only `SELECT` and `INSERT` (append-only; `UPDATE` and `DELETE` are never granted). `ingest_host` and
 `source_label` identify the machine that ran the ingest and the source collection it read.
 
-**The fingerprint** is SHA-256 (Windows CNG `bcrypt.dll`; no new dependency) of a **canonical text** built by the same
+**The fingerprint** is SHA-256 (planned as Windows CNG `bcrypt.dll`; built in 0.28.0 as a portable SHA-256 in `src/core/SalesRows.h` instead, same result, no new dependency and testable without Windows) of a **canonical text** built by the same
 function that builds the rows, so the fingerprint and the stored rows cannot drift apart. The canonical text is the
 tag `FBMFP1`, the finalized date, then for every entry row in file order: supplier, species, kgs as one-decimal text,
 price as four-decimal text, entry date (ISO or empty), flagged (0/1), separated by a control character, UTF-8,
@@ -796,26 +851,26 @@ Three different things, kept apart:
 | Verifying recovered history | run reconciliation against a fresh scratch database and compare scratch with the recovered database per day by fingerprint, plus per-day entry counts (read-only on both); list days present in one and not the other |
 
 **Restore drills never use `fbm_test` or `fbm_live`.** A dedicated disposable database, `fbm_scratch_<yyyymmdd>`, is
-created fresh by `pgadmin_admin` (which owns it; no `fbm_` role owns it) with `REVOKE CONNECT ... FROM PUBLIC` at
+created fresh by `<ADMIN LOGIN>` (which owns it; no `fbm_` role owns it) with `REVOKE CONNECT ... FROM PUBLIC` at
 creation, so no `fbm_` role can connect. The script refuses to run if that name already exists.
 
 *Restore sequence (documentation only; nothing here is executed).*
-1. Create the scratch database as `pgadmin_admin` (stage 7 commands) and revoke `PUBLIC` connect.
-2. `pg_restore` with `--no-owner --no-privileges` into `fbm_scratch_<date>` as `pgadmin_admin` (exact commands, with host, port and user for each execution location, are in stage 7 of section 8). With these two options the
+1. Create the scratch database as `<ADMIN LOGIN>` (stage 7 commands) and revoke `PUBLIC` connect.
+2. `pg_restore` with `--no-owner --no-privileges` into `fbm_scratch_<date>` as `<ADMIN LOGIN>` (exact commands, with host, port and user for each execution location, are in stage 7 of section 8). With these two options the
    dump's `OWNER TO` and `GRANT` lines are skipped, so every restored object is **owned by the connecting role
-   (`pgadmin_admin`)** and **carries no privileges for any other role** (there are no default privileges to bring along).
+   (`<ADMIN LOGIN>`)** and **carries no privileges for any other role** (there are no default privileges to bring along).
    The restored `fbm` schema is created by the restore.
 3. **No ownership adjustment is needed or made.** A scratch database containing restored live data is administered only
-   by `pgadmin_admin` through SQL; the `fbm_` roles have neither `CONNECT` nor table rights there, which is the intended
+   by `<ADMIN LOGIN>` through SQL; the `fbm_` roles have neither `CONNECT` nor table rights there, which is the intended
    state. Do not run `ALTER ... OWNER TO fbm_owner_*` and do not grant any `fbm_` role access to a restored database.
 4. Inspect the identity (6.4): exactly one `fbm.environment` row, reading `live` or `test`; relabel to `scratch` in one
    deliberate statement; re-check.
-5. Verify per-day fingerprints and entry counts with read-only SQL as `pgadmin_admin`; drop the database by hand when
+5. Verify per-day fingerprints and entry counts with read-only SQL as `<ADMIN LOGIN>`; drop the database by hand when
    finished.
 
 *Rebuild-from-source scratch (comparison of a rebuilt database against live).* A fresh scratch database is created and
-owned by `pgadmin_admin`; migrations are applied as `pgadmin_admin` (so objects are owned by it); the identity row is
-inserted as `scratch`. Because the ingester must connect with a runtime-style role (never `pgadmin_admin`), the scratch
+owned by `<ADMIN LOGIN>`; migrations are applied as `<ADMIN LOGIN>` (so objects are owned by it); the identity row is
+inserted as `scratch`. Because the ingester must connect with a runtime-style role (never `<ADMIN LOGIN>`), the scratch
 database receives **`fbm_app_test` only**: `CONNECT` on that database, `USAGE` on schema `fbm`, and the same explicit
 table grants as 3.2. **The live runtime role is never granted access to any scratch database.** Everything is removed by
 dropping the database. The comparison reads each database separately (the rebuilt one as `fbm_app_test`, live as
@@ -838,16 +893,16 @@ Nothing here has been run, and **this section is not an executable runbook.** Re
 **No password appears in any command**; passwords are typed at a prompt. Each stage is approved separately (section 11).
 The names `fbm_*` are checked for availability in the section 12 inventory first.
 
-**Four activities are kept apart:** *database provisioning* (roles and empty databases, by `pgadmin_admin`, section 8
+**Four activities are kept apart:** *database provisioning* (roles and empty databases, by `<ADMIN LOGIN>`, section 8
 stage 2), *schema migration* (objects and grants, by the environment's owner role, stage 3, to be written as numbered
 migration files in the repository), *application ingestion* (the Fish Balance application as `fbm_app_<env>`, never SQL
-typed here, section 6) and *scratch-restore verification* (a disposable database administered by `pgadmin_admin`,
-stage 7). `pgadmin_admin` is an **administration** identity only; it is never used as the application's runtime identity.
+typed here, section 6) and *scratch-restore verification* (a disposable database administered by `<ADMIN LOGIN>`,
+stage 7). `<ADMIN LOGIN>` is an **administration** identity only; it is never used as the application's runtime identity.
 
 | Stage | What it is | Readiness | Where it runs |
 |---|---|---|---|
 | 0 | read-only inventory | **prepared** (section 12); not executed | split by machine in section 12 |
-| 2 | provisioning: four roles, two databases, database-level isolation | **reviewable, not yet verified on PostgreSQL 18.7** (role-membership and `SET ROLE` behaviour marked "to verify"); interactive (`\password` prompts), so not a non-interactive script | see "Where commands run" below |
+| 2 | provisioning: four roles, two databases, database-level isolation | **scripted as `tools/stage2_dell.sh` (check / create / passwords / verify / undo) and rehearsed on PostgreSQL 16 in the workspace, including undo; not yet run on 18.7** (role-membership and `SET ROLE` behaviour marked "to verify"); interactive (`\password` prompts), so not a non-interactive script | see "Where commands run" below |
 | 3 | schema, identity table, explicit grants | **illustrative only - NOT a complete or executable migration procedure.** It shows the privilege design; the real tables (`sheet`, `entry`, `ingest_log`, section 6.5) are placeholders here and the migration files do not exist yet (implementation stage 4, section 11) | as the owner role, same two routes |
 | 7 | scratch restore | **reviewable; needs a `pg_restore` client** (not installed anywhere yet) and an approved dump location | on the Dell, or on a Windows PC through the tunnel |
 
@@ -860,7 +915,7 @@ command below names its own endpoint:
 | **B. On the Windows PC through the existing admin tunnel** (PowerShell) | `-h 127.0.0.1 -p 15432` | **the Windows OpenSSH tunnel must be running first**; if a command fails to connect, **stop** - do not start, change or recreate the tunnel as part of these stages. Needs `psql` / `pg_restore` installed on that PC, which is **not yet approved** |
 
 **Stage 0 - read-only inventory:** prepared in **section 12** (per step: machine and shell, what is collected, elevation, whether it can modify anything, what is retained, how sensitive data is excluded). Not executed; needs separate approval.
-**Stage 2 - provisioning (needs approval), `pgadmin_admin` in database `postgres`, interactive psql at location A or B above:**
+**Stage 2 - provisioning (needs approval), `<ADMIN LOGIN>` in database `postgres`, interactive psql at location A or B above:**
 
 ```
 -- 2a. roles (no passwords here)
@@ -873,9 +928,9 @@ CREATE ROLE fbm_app_live   LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATI
 \password fbm_owner_live
 \password fbm_app_test
 \password fbm_app_live
--- 2c. let pgadmin_admin create databases owned by them (temporary; to verify on PG 18.7)
-GRANT fbm_owner_test TO pgadmin_admin WITH INHERIT FALSE, SET TRUE;
-GRANT fbm_owner_live TO pgadmin_admin WITH INHERIT FALSE, SET TRUE;
+-- 2c. let <ADMIN LOGIN> create databases owned by them (temporary; to verify on PG 18.7)
+GRANT fbm_owner_test TO <ADMIN LOGIN> WITH INHERIT FALSE, SET TRUE;
+GRANT fbm_owner_live TO <ADMIN LOGIN> WITH INHERIT FALSE, SET TRUE;
 -- 2d. databases (locale only if the section 12 inventory shows en_AU.UTF-8 exists)
 CREATE DATABASE fbm_test OWNER fbm_owner_test TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_AU.UTF-8';
 CREATE DATABASE fbm_live OWNER fbm_owner_live TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_AU.UTF-8';
@@ -890,8 +945,8 @@ REVOKE ALL ON DATABASE fbm_live FROM PUBLIC;
 GRANT CONNECT ON DATABASE fbm_live TO fbm_app_live;
 RESET ROLE;
 -- 2f. remove the temporary membership
-REVOKE fbm_owner_test FROM pgadmin_admin;
-REVOKE fbm_owner_live FROM pgadmin_admin;
+REVOKE fbm_owner_test FROM <ADMIN LOGIN>;
+REVOKE fbm_owner_live FROM <ADMIN LOGIN>;
 -- 2g. verify: T1-T15 (class I) from section 3.5 on each new database; T16 (class N) as described there
 ```
 (If `SET ROLE` is refused in 2e, stop and review: the alternative is to run 2e logged in as the owner role, as stage 3
@@ -927,25 +982,25 @@ schema-qualified names and the app's connection sets `search_path = fbm` itself 
 real flow all of the above is migration 0001 and later migrations; they are shown here to make the privilege design
 concrete. Each future migration states the grants for the tables it creates and nothing else. Then run the matrix in 3.5:
 T1-T15 (class I) on both databases, T16 (class N) as described, and T17-T19 (classes W and M) on `fbm_test` only.
-**Stage 7 - restore drill (needs approval), `pgadmin_admin`; the full sequence and the ownership reasoning are in section 7. Reviewable, not executed; requires a `pg_restore` client and an approved dump file:**
+**Stage 7 - restore drill (needs approval), `<ADMIN LOGIN>`; the full sequence and the ownership reasoning are in section 7. Reviewable, not executed; requires a `pg_restore` client and an approved dump file:**
 
-*Create the scratch database* (psql as `pgadmin_admin` connected to database `postgres`; location A or B above):
+*Create the scratch database* (psql as `<ADMIN LOGIN>` connected to database `postgres`; location A or B above):
 ```
-CREATE DATABASE fbm_scratch_20261201 OWNER pgadmin_admin TEMPLATE template0 ENCODING 'UTF8';  -- name must not already exist
+CREATE DATABASE fbm_scratch_20261201 OWNER <ADMIN LOGIN> TEMPLATE template0 ENCODING 'UTF8';  -- name must not already exist
 REVOKE CONNECT ON DATABASE fbm_scratch_20261201 FROM PUBLIC;
 ```
 *Restore into it - location A, on the Dell (Linux shell; the dump file must be on the Dell):*
 ```
-pg_restore -h 127.0.0.1 -p 5432 -U pgadmin_admin -d fbm_scratch_20261201 --no-owner --no-privileges -W <dump file on the Dell>
+pg_restore -h 127.0.0.1 -p 5432 -U <ADMIN LOGIN> -d fbm_scratch_20261201 --no-owner --no-privileges -W <dump file on the Dell>
 ```
 *Restore into it - location B, on a Windows PC through the admin tunnel (PowerShell; the tunnel must already be running):*
 ```
-pg_restore -h 127.0.0.1 -p 15432 -U pgadmin_admin -d fbm_scratch_20261201 --no-owner --no-privileges -W <dump file on this PC>
+pg_restore -h 127.0.0.1 -p 15432 -U <ADMIN LOGIN> -d fbm_scratch_20261201 --no-owner --no-privileges -W <dump file on this PC>
 ```
 `-W` forces the password prompt. The target is the scratch database, never `fbm_test` or `fbm_live`. These commands
-use `pgadmin_admin` because they administer a throw-away database; **no application or ingestion process ever uses it.**
+use `<ADMIN LOGIN>` because they administer a throw-away database; **no application or ingestion process ever uses it.**
 ```
--- psql as pgadmin_admin, connected to fbm_scratch_20261201 (same host/port as the restore).
+-- psql as <ADMIN LOGIN>, connected to fbm_scratch_20261201 (same host/port as the restore).
 -- inspect and recognise the identity: must be exactly one row reading 'live' or 'test', otherwise STOP
 select count(*) as rows, min(env) as env, min(restored_from) as restored_from from fbm.environment;
 -- then, as one deliberate statement (must report UPDATE 1):
@@ -964,7 +1019,7 @@ script drops a database. The name `fbm_scratch_*` alone never makes a database d
 - **Isolation limits (Model A):** the four-role model isolates the two Fish Balance databases from each other and from
   the application's own runtime. It does **not** protect against a PostgreSQL superuser (the `postgres` role), against an
   operating-system administrator on the Dell (who can read the data files and `authorized_keys`), or against
-  `pgadmin_admin`, which holds ADMIN OPTION on the `fbm_` roles it created and can grant itself access to them. Roles
+  `<ADMIN LOGIN>`, which holds ADMIN OPTION on the `fbm_` roles it created and can grant itself access to them. Roles
   and default `PUBLIC` connection rights on unrelated databases are cluster-wide (3.3).
 
 **Components, each with the problem it solves, and what was removed or kept out:**
@@ -994,7 +1049,7 @@ script drops a database. The name `fbm_scratch_*` alone never makes a database d
 | 6 | Plain numbered SQL migrations; no ORM; no extensions; no shared-configuration change; no tuning | Approved in principle |
 | 7 | Supplier and species stay text for now | Approved in principle |
 | 8 | Scratch databases for restore drills, never `fbm_test` or `fbm_live` | Approved in principle |
-| 9 | `pgadmin_admin`, Tailscale and the pgAdmin tunnel unchanged and not used at runtime | Established |
+| 9 | `<ADMIN LOGIN>`, Tailscale and the pgAdmin tunnel unchanged and not used at runtime | Established |
 | 10 | Win7 has no PostgreSQL connectivity initially | Established (planning assumption) |
 | 11 | **kgs = one decimal place** (`numeric(9,1)`), enforced in app and loader since v0.25.15 | Established (Jack) |
 | 12 | price `numeric(12,4)` provisional until the Stage 0 real-data scan | **Needs approval** |
@@ -1003,20 +1058,20 @@ script drops a database. The name `fbm_scratch_*` alone never makes a database d
 | 15 | Incremental ingest never deletes; reconciliation is separate, attended, gated, logged (6.2, 6.3) | Recommended |
 | 16 | **Trading-day identity = operator-selected Finalize date** (file name = `FINALIZED=`); entry date is separate data, never rewritten and never replaced by the Finalize date (6.1) | Established business rule (Jack, 2026-12-01); schema Recommended |
 | 17 | Price Guide time axis = **entry date**; reports of entries whose date differs from the Finalize date | **Decided** |
-| 17a | Dateless historical rows: preserve as missing; options 1-4 in 6.1 | **Open (Jack)**; Stage 0 measures |
-| 17b | Entry-date vs Finalize-date mismatch policy: permit-and-report / warn at Finalize / reject at ingest | **Open**; needs investigation of legitimate exceptions versus accidental errors |
+| 17a | Dateless historical rows: preserve as missing; options 1-4 in 6.1 | **Settled (Jack, 2026-12-18):** none expected (no test files loaded); preserve, count and disclose |
+| 17b | Entry-date vs Finalize-date mismatch policy | **Settled (Jack, 2026-12-18):** allowed, with a warning on entry and at Finalise (built, 0.25.44) |
 | 18 | Several PCs hold local history, one PC finalizes a given day; each has its own `history\` today; central location preferred; Finalize when central unreachable = save locally, copy later | Jack, 2026-12-01 |
 | 18a | One complete authoritative finalized file per trading day; no partial Finalize; corrections = Unfinalize, edit, Re-finalize | **Established (Jack, 2026-12-01)**; no longer open |
 | 18d | The current app keeps **no version history** of finalized days (verified, 4.1c); superseded-file preservation is a proposed safeguard of the future consolidation step only | **Verified fact**; safeguard Recommended |
 | 18b | Conflict protection and original-file preservation: copy-in, `originals\` archive plus `manifest.csv`, identical / equivalent / conflicting, Jack decides; same-label correction auto-accept (default no); who assigns labels | Recommended; **needs approval** |
-| 18c | Initial ingest PC; central location; whether `history\` lives centrally | **Open** |
+| 18c | Initial ingest PC; central location; whether `history\` lives centrally | **Settled (Jack, 2026-12-18):** central location = `/srv/fbm` on the Linux Dell (built); the loader runs on the Linux Dell |
 | 19 | **One designated ingestion process** (operating arrangement, not database-enforced): credential custody, audit, conflict reporting, no last-writer-wins; the connection limit is resource protection only (6.7); no advisory locks; read-only role `fbm_read_live` only when needed | Recommended; **needs approval** |
 | 20 | Forwarding-only SSH identity (4.3) | Recommended; **Jack: "not yet"**; nothing created |
-| 21 | Client library: ODBC provisional, libpq fallback; deployment checks (section 5) | **Jack: not decided**; nothing installed |
+| 21 | Client library | **Settled (Jack, 2026-12-18): libpq.** ODBC dropped |
 | 22 | Verification matrix T1-T19, four classes I, N, W, M; T17-T19 on `fbm_test` only; T16 is class N and contacts both endpoints | Recommended |
 | 23 | Backups: `.fbd` sources, `pg_dump` of `fbm_live`, roles-and-grants script; **destination, schedule, scheduled task, `pg_dump` install** | Direction: second PC or NAS share; rest **needs approval** |
 | 24 | Explicit grants, no default privileges; runtime role has no `UPDATE` anywhere (3.2) | Recommended |
-| 25 | Executing any command in section 8 or section 12; **Stage 0: Jack "not yet"** | **Needs separate approval per stage** |
+| 25 | Executing any command in section 8 or section 12 | Stage 0 **approved 2026-12-18**; every later stage still needs its own approval |
 
 ## 11. Implementation sequence (F)
 
@@ -1088,17 +1143,17 @@ Not done in Stage 0: installing any driver, creating any account, creating or ch
 
 Two ways to reach the same read-only SQL; **do not assume the tunnel is up** - if C6 shows nothing listening, either
 ask Jack to start his usual pgAdmin tunnel (not changed by this plan) or run location A.
-**Location A:** Linux shell on the Dell, `psql -X -h 127.0.0.1 -p 5432 -U pgadmin_admin -d postgres`.
-**Location B:** PowerShell on the Windows PC with the tunnel running, `psql -X -h 127.0.0.1 -p 15432 -U pgadmin_admin -d postgres` (needs a `psql` client on that PC; if there is none, use location A). The password is typed at the prompt.
+**Location A:** Linux shell on the Dell, `psql -X -h 127.0.0.1 -p 5432 -U <ADMIN LOGIN> -d postgres`.
+**Location B:** PowerShell on the Windows PC with the tunnel running, `psql -X -h 127.0.0.1 -p 15432 -U <ADMIN LOGIN> -d postgres` (needs a `psql` client on that PC; if there is none, use location A). The password is typed at the prompt.
 
 | # | Machine - shell | Statement or command | Collects | Elevation | Can it modify anything? | Retain | Sensitive data |
 |---|---|---|---|---|---|---|---|
 | B1 | A or B - psql | `select version(); select pg_is_in_recovery();` and, on the Dell, `pg_lsclusters` | PostgreSQL version and cluster | no | no (read-only session) | output | none |
 | B2 | A or B - psql | `select datname, datdba::regrole, datacl from pg_database order by 1;` | existing databases and their database-level privileges | no | no | output | none |
-| B3 | A or B - psql | `select rolname, rolsuper, rolcreatedb, rolcreaterole, rolcanlogin, rolconnlimit from pg_roles order by 1;` | existing roles incl. `pgadmin_admin`'s attributes | no | no | output | **password hashes are not in `pg_roles`** (never query `pg_authid`) |
+| B3 | A or B - psql | `select rolname, rolsuper, rolcreatedb, rolcreaterole, rolcanlogin, rolconnlimit from pg_roles order by 1;` | existing roles incl. `<ADMIN LOGIN>`'s attributes | no | no | output | **password hashes are not in `pg_roles`** (never query `pg_authid`) |
 | B4 | A or B - psql | `select roleid::regrole, member::regrole, admin_option, inherit_option, set_option from pg_auth_members;` | role memberships (PostgreSQL 16+ columns) | no | no | output | none |
 | B5 | A or B - psql | `select rolname from pg_roles where rolname like 'fbm\_%'; select datname from pg_database where datname like 'fbm\_%' or datname like 'bintracker%';` | any unexpected Fish Balance objects already present (BinTracker names are only **listed**, never touched) | no | no | both results (expected empty for `fbm_`) | none |
-| B6 | A or B - psql; fallback on the Dell | `show listen_addresses; show max_connections; show password_encryption; show ssl;`. `pg_hba_file_rules` is normally **superuser-only**, so `select line_number,type,database,user_name,address,auth_method from pg_hba_file_rules;` may be refused for `pgadmin_admin`; if so, on the Dell: `sudo grep -v '^[[:space:]]*#' /etc/postgresql/18/main/pg_hba.conf` | listener and authentication settings | **sudo only for the fallback** (read of a config file) | no | output | pg_hba holds no passwords; share addresses at Jack's discretion |
+| B6 | A or B - psql; fallback on the Dell | `show listen_addresses; show max_connections; show password_encryption; show ssl;`. `pg_hba_file_rules` is normally **superuser-only**, so `select line_number,type,database,user_name,address,auth_method from pg_hba_file_rules;` may be refused for `<ADMIN LOGIN>`; if so, on the Dell: `sudo grep -v '^[[:space:]]*#' /etc/postgresql/18/main/pg_hba.conf` | listener and authentication settings | **sudo only for the fallback** (read of a config file) | no | output | pg_hba holds no passwords; share addresses at Jack's discretion |
 | B7 | A or B - psql | connect to `postgres`, then to `template1`: `select nspname, nspowner::regrole, nspacl from pg_namespace where nspname='public'; select * from pg_default_acl;` | existing privileges relevant to the proposed objects (default `PUBLIC` rights) | no | no | output | none |
 | B8 | the Dell - Linux shell | `df -h /var/lib/postgresql`; `free -h`; `nproc`; `locale -a \| grep -i en_AU` | storage, memory, CPU, whether `en_AU.UTF-8` exists | no | no | output | none |
 | B9 | the Dell - Linux shell | `sudo ufw status verbose`; `sudo sshd -T \| grep -iE '^(port\|listenaddress\|allowtcpforwarding\|permitopen\|passwordauthentication\|pubkeyauthentication\|authorizedkeysfile) '`; `tailscale status`; `tailscale debug prefs \| grep -i runssh` | firewall rules, SSH forwarding and key settings, whether Tailscale SSH is on | **sudo for `ufw` and `sshd -T`** | no (`sshd -T` only prints the effective configuration; neither command reloads or edits anything) | output | **redact other tailnet devices** before sharing; no keys are printed |

@@ -438,6 +438,31 @@ project's audience is Internal (checked 2026-11-20), so the refresh token does n
 - **New setting `HOLDERSUPPLIERS`:** cleaned to one line, at most 20 names of 255 characters, before it is stored or used; it is only compared to supplier names, never used as a path or command.
 - **PostgreSQL (design only, nothing built or run):** the security design (separate test/live databases and roles, no default privileges, runtime role without UPDATE, no secrets in source or Git, access through the existing Tailscale/SSH arrangement with no changes to shared server settings, credentials outside the shared data folder) is in `POSTGRES_INTEGRATION_PROPOSAL.md`. Add register items here when any of it is implemented.
 
+## v0.25.45 - v0.27.x: central folder, shared lists, email lists, Excel export, the public repository (2026-12-17)
+
+- **23. Private data had reached the public GitHub repository (found and fixed 2026-11-27 and 2026-12-17).** First a real saved sheet
+  (`15-10-26.fbd`, committed in 0.10.16); then real supplier names, two Tailscale addresses, a PC name and Windows / Linux user names that
+  had crept into docs, comments and tests as sample data. Fixes: `*.fbd` is git-ignored and `push_update.ps1` refuses to push `.fbd`,
+  data and secret files; the working rule is that nothing private is written in the repository at all (placeholders such as
+  `TAILSCALE IP`, made-up supplier names); the history was rewritten twice with `git filter-repo` and checked commit by commit (see
+  DevelopmentWorkflow.md "Git history cleanup"). **Residual risk:** old clones, forks and cached commit links keep the old text, so treat
+  it as seen; it is worth checking the Tailscale device list for any device that should not be there.
+- **24. The central folder (a Samba share on the Linux Dell).** Own Samba account, not joined to the domain, reachable from the office LAN
+  and Tailscale only. The app only copies plain files to it; it does not silently replace a DIFFERENT record for the same date (it compares a
+  16-digit FNV-1a fingerprint); only a deliberate correction replaces one, and the old record is first kept in `history\replaced` (if it
+  cannot be kept, nothing is replaced); the share is never required (every
+  operation reports a result instead of failing, and gives up in about 3 seconds when unreachable). The share path is a Settings value, not a secret.
+- **25. Shared name lists.** `names.txt` and `mixedlots.txt` are exchanged through `<central>\shared\` using three fingerprints, so a
+  stale PC cannot overwrite a newer shared copy; when both changed, the lists are combined (nothing either PC added is lost) and a
+  message says so. Files are written atomically.
+- **26. Opening an older copy of a day.** Opening a file now warns when this PC holds a NEWER copy of the same day (or a finalised
+  record), so a stale handover file cannot silently replace newer work.
+- **27. Several email addresses per supplier (v0.27.0).** Each address is validated with `LooksLikeEmail` and percent-encoded on its own;
+  the list is capped at 5 addresses and 400 characters; a `!` prefix is only ever a flag and is ignored when a URI or `.eml` header is
+  built; Manage Names refuses `|`, `!` and line breaks in the visible box. No address can add a recipient, a header or a `mailto:` field.
+- **28. Excel export (v0.26.4).** Cells are inline strings or numbers, never formulas (a note starting with `=` stays text); sheet names
+  are sanitised; the file is a stored zip with a correct CRC32; the export asks before replacing an existing file.
+
 ## Process note
 
 Every new feature that constructs a file path, reads external input

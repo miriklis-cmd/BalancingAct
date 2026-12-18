@@ -91,6 +91,9 @@ struct UndoSnapshot {
 HWND g_hRadioSupplier = nullptr, g_hRadioSpecies = nullptr;
 HWND g_hDupLbl = nullptr, g_hDupBtn = nullptr, g_hHint = nullptr;
 HWND g_hList = nullptr;
+HWND g_hListTip = nullptr;                    // v0.27.17: hover tooltip on a cut-off Email / Also known as cell
+std::wstring g_tipText;
+int g_tipRow = -1, g_tipSub = -1;
 HWND g_hTickLbl = nullptr, g_hMergeBtn = nullptr;
 HWND g_hNameLbl = nullptr, g_hNameEdit = nullptr, g_hRenameBtn = nullptr, g_hListBtn = nullptr;
 HWND g_hEmailLbl = nullptr, g_hEmailEdit = nullptr, g_hEmailBtn = nullptr, g_hDontEmail = nullptr; // g_hDontEmail: v0.27.0
@@ -296,8 +299,21 @@ void RefreshControls() {
 }
 
 void SetColumnWidths() {
-    // Species has no email, so that column collapses to nothing.
-    ListView_SetColumnWidth(g_hList, 2, g_isSupplier ? S(190) : 0);
+    // v0.27.13: the columns share the list's width, so "Also known as" and the note column are never pushed off the right edge by a
+    // long email list. Entries and the note column are fixed; Name / Email / Also known as share the rest. Species has no email, so
+    // that column collapses to nothing and Name / Also known as share it.
+    RECT rc;
+    GetClientRect(g_hList, &rc);
+    const int fixedW = S(65) + S(70);
+    const int avail = (std::max)(S(300), (int)rc.right - GetSystemMetrics(SM_CXVSCROLL) - S(4) - fixedW);
+    const int nameW = g_isSupplier ? avail * 26 / 100 : avail * 55 / 100;
+    const int emailW = g_isSupplier ? avail * 44 / 100 : 0;
+    const int akaW = avail - nameW - emailW;
+    ListView_SetColumnWidth(g_hList, 0, nameW);
+    ListView_SetColumnWidth(g_hList, 1, S(65));
+    ListView_SetColumnWidth(g_hList, 2, emailW);
+    ListView_SetColumnWidth(g_hList, 3, akaW);
+    ListView_SetColumnWidth(g_hList, 4, S(70));
 }
 
 // Rebuilds the list. `selectName` (if still present) stays selected so the boxes below keep showing it.
@@ -606,6 +622,10 @@ void DoSaveEmail() {
         MessageBoxW(g_hManageWnd, (parsed.error + L"\n\nSeparate several addresses with commas or semicolons.").c_str(), L"Invalid Email", MB_OK | MB_ICONWARNING);
         return;
     }
+    const std::vector<EmailEndingWarning> oddEndings = FindUnusualEmailEndings(parsed.field.addresses); // v0.27.12: warn, never block
+    if (!oddEndings.empty() &&
+        MessageBoxW(g_hManageWnd, EmailEndingWarningText(oddEndings).c_str(), L"Check the Email Address", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) != IDYES)
+        return;
     EmailField toStore = parsed.field;
     toStore.dontEmail = (SendMessageW(g_hDontEmail, BM_GETCHECK, 0, 0) == BST_CHECKED);
     const std::wstring email = FormatEmailField(toStore); // "" = nothing to store; "!" = no address yet but never emailed
@@ -813,6 +833,40 @@ void DoFind(bool next) {
 
 // Esc closes the popup from any control; Enter in the Name / Email boxes presses Rename / Save Email. This is a
 // plain window, not a dialog, so none of that comes for free (same approach as DrillDownWindow.cpp).
+// v0.27.17: hovering an Email or Also known as cell that is too narrow for its text shows the whole text (WinUI has the same).
+// The tooltip is a normal tooltip control on the list; its text is swapped as the pointer moves between cells.
+void UpdateListTip(HWND list, int x, int y) {
+    if (!g_hListTip) return;
+    int row = -1, sub = -1;
+    std::wstring text;
+    LVHITTESTINFO h{};
+    h.pt.x = x;
+    h.pt.y = y;
+    if (ListView_SubItemHitTest(list, &h) >= 0 && h.iItem >= 0 && (h.iSubItem == 2 || h.iSubItem == 3)) {
+        wchar_t buf[700];
+        buf[0] = 0;
+        ListView_GetItemText(list, h.iItem, h.iSubItem, buf, 700);
+        if (buf[0] && ListView_GetStringWidth(list, buf) + S(14) > ListView_GetColumnWidth(list, h.iSubItem)) {
+            row = h.iItem;
+            sub = h.iSubItem;
+            text = buf;
+        }
+    }
+    if (row == g_tipRow && sub == g_tipSub) return;
+    g_tipRow = row;
+    g_tipSub = sub;
+    g_tipText = text;
+    SendMessageW(g_hListTip, TTM_POP, 0, 0);
+    if (text.empty()) { SendMessageW(g_hListTip, TTM_ACTIVATE, FALSE, 0); return; }
+    TTTOOLINFOW ti{};
+    ti.cbSize = sizeof(TTTOOLINFOW);
+    ti.hwnd = GetParent(list);
+    ti.uId = (UINT_PTR)list;
+    ti.lpszText = g_tipText.data();
+    SendMessageW(g_hListTip, TTM_UPDATETIPTEXTW, 0, (LPARAM)&ti);
+    SendMessageW(g_hListTip, TTM_ACTIVATE, TRUE, 0);
+}
+
 LRESULT CALLBACK ManageChildSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
     if (msg == WM_KEYDOWN && wParam == VK_ESCAPE) {
         if (hwnd == g_hFindEdit && GetWindowTextLengthW(hwnd) > 0) { SetWindowTextW(hwnd, L""); return 0; } // Esc clears the find text first
@@ -828,6 +882,7 @@ LRESULT CALLBACK ManageChildSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPA
         }
         if (id == ID_MNG_NAME_EDIT || id == ID_MNG_EMAIL_EDIT || id == ID_MNG_FIND_EDIT) return 0; // swallow the Enter so there is no beep
     }
+    if (msg == WM_MOUSEMOVE && hwnd == g_hList) UpdateListTip(hwnd, (int)(short)LOWORD(lParam), (int)(short)HIWORD(lParam));
     if (msg == WM_NCDESTROY) RemoveWindowSubclass(hwnd, ManageChildSubclassProc, 1);
     return DefSubclassProc(hwnd, msg, wParam, lParam);
 }
@@ -855,7 +910,7 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         g_hRenameBtn = MakeControl(L"BUTTON", L"Rename", WS_VISIBLE | WS_TABSTOP, ID_MNG_RENAME, hwnd);
         g_hListBtn = MakeControl(L"BUTTON", L"Remove from list", WS_VISIBLE | WS_TABSTOP, ID_MNG_LISTBTN, hwnd);
         g_hEmailLbl = MakeControl(L"STATIC", L"Email:", WS_VISIBLE, 0, hwnd);
-        g_hEmailEdit = MakeControl(L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, ID_MNG_EMAIL_EDIT, hwnd);
+        g_hEmailEdit = MakeControl(L"EDIT", L"", WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL, ID_MNG_EMAIL_EDIT, hwnd);
         g_hEmailBtn = MakeControl(L"BUTTON", L"Save Email", WS_VISIBLE | WS_TABSTOP, ID_MNG_EMAIL_SAVE, hwnd);
         g_hDontEmail = MakeControl(L"BUTTON", L"Don't email", WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, ID_MNG_DONTEMAIL, hwnd); // v0.27.0
         g_hAliasLbl = MakeControl(L"STATIC", L"Also known as:", WS_VISIBLE | SS_NOPREFIX, 0, hwnd);
@@ -895,6 +950,22 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         SendMessageW(g_hFindEdit, EM_LIMITTEXT, (WPARAM)kMaxSupplierSpeciesLength, 0);
         SetWindowSubclass(g_hFindEdit, ManageChildSubclassProc, 1, 0);
         SetWindowSubclass(g_hList, ManageChildSubclassProc, 1, 0);
+        g_hListTip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP,
+                                     CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, hwnd, nullptr,
+                                     GetModuleHandleW(nullptr), nullptr);
+        if (g_hListTip) { // a failure here is harmless: the list works the same without the tooltip
+            SendMessageW(g_hListTip, TTM_SETMAXTIPWIDTH, 0, (LPARAM)S(420));
+            SendMessageW(g_hListTip, TTM_SETDELAYTIME, TTDT_INITIAL, 300);
+            SendMessageW(g_hListTip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 30000);
+            TTTOOLINFOW ti{};
+            ti.cbSize = sizeof(TTTOOLINFOW);
+            ti.uFlags = TTF_SUBCLASS | TTF_IDISHWND;
+            ti.hwnd = hwnd;
+            ti.uId = (UINT_PTR)g_hList;
+            ti.lpszText = const_cast<LPWSTR>(L" ");
+            SendMessageW(g_hListTip, TTM_ADDTOOLW, 0, (LPARAM)&ti);
+            SendMessageW(g_hListTip, TTM_ACTIVATE, FALSE, 0);
+        }
         SetWindowSubclass(g_hNameEdit, ManageChildSubclassProc, 1, 0);
         SetWindowSubclass(g_hEmailEdit, ManageChildSubclassProc, 1, 0);
         SetWindowSubclass(g_hCloseBtn, ManageChildSubclassProc, 1, 0);
@@ -919,8 +990,9 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         MoveWindow(g_hDupLbl, S(15), S(48), w - S(30) - S(115), S(22), TRUE);
         MoveWindow(g_hDupBtn, w - S(15) - S(105), S(46), S(105), S(26), TRUE);
         MoveWindow(g_hHint, S(15), S(76), w - S(30), S(20), TRUE);
-        const int listBottom = std::max((int)rc.bottom - S(263), S(160));
+        const int listBottom = std::max((int)rc.bottom - S(283), S(160));
         MoveWindow(g_hList, S(15), S(100), w - S(30), listBottom - S(100), TRUE);
+        SetColumnWidths(); // v0.27.13: columns follow the list width
         MoveWindow(g_hTickLbl, S(15), listBottom + S(12), S(200), S(22), TRUE);
         MoveWindow(g_hMergeBtn, w - S(15) - S(150), listBottom + S(8), S(150), S(28), TRUE);
 
@@ -934,11 +1006,11 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         MoveWindow(g_hEmailLbl, S(15), y2 + S(3), S(50), S(22), TRUE);
         MoveWindow(g_hEmailBtn, btnRight - S(120), y2 - S(1), S(120), S(28), TRUE);
         MoveWindow(g_hDontEmail, btnRight - S(120) - S(8) - S(110), y2 + S(1), S(110), S(22), TRUE); // v0.27.0
-        MoveWindow(g_hEmailEdit, S(115), y2, btnRight - S(120) - S(8) - S(110) - S(8) - S(115), S(24), TRUE);
+        MoveWindow(g_hEmailEdit, S(115), y2, btnRight - S(120) - S(8) - S(110) - S(8) - S(115), S(46), TRUE); // v0.27.11: two-three wrapped lines (Enter still saves)
         MoveWindow(g_hMixedLbl, S(15), y2 + S(3), S(80), S(22), TRUE); // v0.25.36: same row as Email (species have no email)
         MoveWindow(g_hMixedBtn, btnRight - S(150), y2 - S(1), S(150), S(28), TRUE);
         MoveWindow(g_hMixedInfo, S(115), y2 + S(3), btnRight - S(150) - S(8) - S(115), S(22), TRUE);
-        const int y3 = y2 + S(38);
+        const int y3 = y2 + S(58);
         MoveWindow(g_hAliasLbl, S(15), y3 + S(3), S(100), S(22), TRUE);
         MoveWindow(g_hAliasRemBtn, btnRight - S(120), y3 - S(1), S(120), S(28), TRUE);
         MoveWindow(g_hAliasAddBtn, btnRight - S(120) - S(8) - S(85), y3 - S(1), S(85), S(28), TRUE);
@@ -1006,6 +1078,8 @@ LRESULT CALLBACK ManageWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
     case WM_DESTROY:
         g_undo = UndoSnapshot(); // an Undo is only offered while the window that made the change is open
         g_hList = nullptr;
+        g_hListTip = nullptr;
+        g_tipRow = g_tipSub = -1;
         g_hFindEdit = nullptr;
         g_hFindInfo = nullptr;
         if (g_hMainWnd) EnableWindow(g_hMainWnd, TRUE);
